@@ -66,9 +66,20 @@ create table if not exists orders (
   id bigint generated always as identity primary key,
   customer_id bigint references customers(id),
   product_id bigint references products(id),
-  quantity_kg numeric(12,3) not null,
-  status text not null default 'pending' check (status in ('pending','approved','rejected','completed')),
+  quantity_kg numeric(12,3) not null check (quantity_kg > 0),
+  unit_price numeric(10,2) not null,
+  status text not null default 'pending' check (status in ('pending','approved','rejected','completed','cancelled')),
   created_at timestamptz default now()
+);
+
+create table if not exists admin_applications (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  email text not null,
+  cnic_number text not null,
+  cnic_dob date not null,
+  cnic_expiry date not null,
+  status text not null default 'pending' check (status in ('pending','approved','rejected')),
+  created_at timestamptz not null default now()
 );
 
 create table if not exists invoices (
@@ -116,6 +127,7 @@ alter table orders enable row level security;
 alter table invoices enable row level security;
 alter table invoice_items enable row level security;
 alter table payments enable row level security;
+alter table admin_applications enable row level security;
 
 create or replace function is_staff() returns boolean
 language sql security definer set search_path = public as $$
@@ -135,6 +147,10 @@ create policy "staff invoices" on invoices for all to authenticated using (is_st
 create policy "staff invoice items" on invoice_items for all to authenticated using (is_staff()) with check (is_staff());
 create policy "staff payments" on payments for all to authenticated using (is_staff()) with check (is_staff());
 create policy "staff customers" on customers for all to authenticated using (is_staff()) with check (is_staff());
+create policy "admin applications read" on admin_applications for select to authenticated
+  using (user_id = auth.uid() or exists (
+    select 1 from profiles p where p.id = auth.uid() and p.role = 'admin'
+  ));
 
 -- Customers: own profile, own customer row, own orders
 create policy "own profile" on profiles for select to authenticated using (id = auth.uid() or is_staff());

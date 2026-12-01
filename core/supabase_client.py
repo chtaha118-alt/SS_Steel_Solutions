@@ -3,8 +3,8 @@ from pathlib import Path
 from dotenv import load_dotenv
 from supabase import create_client
 
-# Find .env in the same directory as this Python file
-env_path = Path(__file__).resolve().parent / ".env"
+# Find the project-level .env file
+env_path = Path(__file__).resolve().parent.parent / ".env"
 
 load_dotenv(env_path)
 

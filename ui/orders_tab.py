@@ -1,0 +1,496 @@
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
+                               QHeaderView, QPushButton, QMessageBox, QAbstractItemView,
+                               QComboBox, QDoubleSpinBox, QLabel, QLineEdit, QFileDialog,
+                               QCheckBox, QDialog, QDialogButtonBox)
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextDocument
+from PySide6.QtPrintSupport import QPrinter
+from html import escape
+from core import orders, payments, stock
+
+
+class OrdersTab(QWidget):
+    def __init__(self, user_id=None, admin=False, can_delete=False):
+        super().__init__()
+        self.user_id = user_id
+        self.admin = admin
+        self.can_delete = can_delete
+        self.rows = []
+
+        self.table = QTableWidget(0, 9)
+        headings = ["Order", "Customer", "Product", "Quantity (kg)", "Price / kg",
+                    "Total", "Status", "Payment", "Created"]
+        self.table.setHorizontalHeaderLabels(headings)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+
+        layout = QVBoxLayout(self)
+        if not admin:
+            order_bar = QHBoxLayout()
+            self.product = QComboBox()
+            self.quantity = QDoubleSpinBox()
+            self.quantity.setRange(0.001, 999_999_999.999)
+            self.quantity.setDecimals(3)
+            self.quantity.setValue(1)
+            self.stock_note = QLabel()
+            place = QPushButton("Place order")
+            place.clicked.connect(self.place_order)
+            order_bar.addWidget(QLabel("Product"))
+            order_bar.addWidget(self.product, 3)
+            order_bar.addWidget(QLabel("Quantity (kg)"))
+            order_bar.addWidget(self.quantity)
+            order_bar.addWidget(self.stock_note, 2)
+            order_bar.addWidget(place)
+            layout.addLayout(order_bar)
+            self.product.currentIndexChanged.connect(self.update_stock_note)
+            self.load_products()
+            payment_bar = QHBoxLayout()
+            self.payment_status = QLabel("Select an approved order to view payment options.")
+            self.payment_method = QComboBox()
+            self.payment_method.addItem("Bank transfer", "bank_transfer")
+            self.payment_method.addItem("Cash", "cash")
+            self.transaction_reference = QLineEdit()
+            self.transaction_reference.setPlaceholderText("Optional bank reference")
+            self.receipt_button = QPushButton("Choose receipt (JPG, PNG, PDF)")
+            self.receipt_button.clicked.connect(self.choose_receipt)
+            self.payment_button = QPushButton("Submit payment")
+            self.payment_button.clicked.connect(self.submit_payment)
+            self.invoice_button = QPushButton("Save invoice PDF")
+            self.invoice_button.clicked.connect(self.save_invoice_pdf)
+            payment_bar.addWidget(self.payment_status, 3)
+            payment_bar.addWidget(self.payment_method)
+            payment_bar.addWidget(self.transaction_reference)
+            payment_bar.addWidget(self.receipt_button)
+            payment_bar.addWidget(self.payment_button)
+            payment_bar.addWidget(self.invoice_button)
+            layout.addLayout(payment_bar)
+            self.selected_receipt_path = None
+            self.payment_method.currentIndexChanged.connect(self.update_payment_method_ui)
+            self.table.itemSelectionChanged.connect(self.customer_order_selection_changed)
+            self.update_payment_method_ui()
+
+        action_bar = QHBoxLayout()
+        action_bar.addStretch()
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.refresh)
+        action_bar.addWidget(refresh)
+        if admin:
+            for label, action in [
+                ("Approve", self.approve_selected),
+                ("Reject", self.reject_selected),
+                ("Mark prepared", self.mark_prepared_selected),
+                ("Mark delivered", self.mark_delivered_selected),
+            ]:
+                button = QPushButton(label)
+                button.clicked.connect(action)
+                action_bar.addWidget(button)
+            if can_delete:
+                delete = QPushButton("Delete order")
+                delete.clicked.connect(self.delete_selected_order)
+                action_bar.addWidget(delete)
+        else:
+            cancel = QPushButton("Cancel pending order")
+            cancel.clicked.connect(self.cancel_selected)
+            action_bar.addWidget(cancel)
+        layout.addLayout(action_bar)
+        layout.addWidget(self.table)
+        self.refresh()
+
+    def load_products(self):
+        try:
+            products = stock.list_products()
+        except Exception as e:
+            QMessageBox.warning(self, "Products", f"Could not load products:\n{e}")
+            return
+        self.product.clear()
+        for item in products:
+            label = (f"{item['name']} — {item.get('size_label') or ''} | "
+                     f"{item['price_per_kg']} / kg")
+            self.product.addItem(label, item)
+        self.update_stock_note()
+
+    def update_stock_note(self):
+        item = self.product.currentData()
+        if item:
+            self.stock_note.setText(f"Available: {item['stock_kg']} kg")
+        else:
+            self.stock_note.setText("No products")
+
+    def refresh(self):
+        try:
+            if self.admin:
+                self.rows = orders.list_admin_orders()
+            else:
+                self.rows = orders.list_customer_orders(self.user_id)
+        except Exception as e:
+            QMessageBox.warning(self, "Orders", f"Could not load orders:\n{e}")
+            return
+        self.table.setRowCount(len(self.rows))
+        for row_index, order in enumerate(self.rows):
+            quantity = float(order["quantity_kg"])
+            price = float(order["unit_price"])
+            invoice = order.get("invoice")
+            payment_text = self.payment_progress(invoice) if invoice else "Not invoiced"
+            values = [
+                order["id"], order.get("customer_name", ""), order.get("product_name", ""),
+                f"{quantity:.3f}", f"{price:.2f}", f"{quantity * price:.2f}",
+                order["status"], payment_text, order.get("created_at", ""),
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                if column in (0, 3, 4, 5):
+                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.table.setItem(row_index, column, item)
+        if not self.admin:
+            self.update_customer_payment_controls()
+
+    @staticmethod
+    def payment_progress(invoice):
+        if not invoice:
+            return "Not invoiced"
+        total = float(invoice["total"])
+        advance_due = float(invoice["advance_due"])
+        advance_paid = invoice["advance_paid"]
+        balance_paid = invoice["balance_paid"]
+        if advance_paid >= advance_due and balance_paid >= total - advance_due:
+            return "Paid"
+        if invoice["advance_pending"]:
+            return "Advance awaiting confirmation"
+        if invoice["balance_pending"]:
+            return "Balance awaiting confirmation"
+        if advance_paid >= advance_due:
+            return "Advance paid"
+        return "Advance due"
+
+    def selected_order(self, silent=False):
+        selected = self.table.selectionModel().selectedRows()
+        if not selected:
+            if not silent:
+                QMessageBox.information(self, "Orders", "Select an order first.")
+            return None
+        return self.rows[selected[0].row()]
+
+    def place_order(self):
+        product = self.product.currentData()
+        if not product:
+            QMessageBox.information(self, "Place order", "There are no products to order.")
+            return
+        try:
+            orders.place_order(product["id"], self.quantity.value())
+        except Exception as e:
+            QMessageBox.warning(self, "Could not place order", str(e))
+            return
+        QMessageBox.information(
+            self, "Order placed",
+            "Your order is pending admin approval. Stock is deducted only when approved.",
+        )
+        self.refresh()
+
+    def cancel_selected(self):
+        order = self.selected_order()
+        if not order:
+            return
+        if order["status"] != "pending":
+            QMessageBox.information(self, "Cancel order", "Only pending orders can be cancelled.")
+            return
+        try:
+            orders.cancel_order(order["id"])
+        except Exception as e:
+            QMessageBox.warning(self, "Could not cancel order", str(e))
+            return
+        self.refresh()
+
+    def approve_selected(self):
+        order = self.selected_order()
+        if not order:
+            return
+        try:
+            orders.approve_order(order["id"])
+        except Exception as e:
+            QMessageBox.warning(self, "Could not approve order", str(e))
+            return
+        self.refresh()
+
+    def reject_selected(self):
+        order = self.selected_order()
+        if not order:
+            return
+        try:
+            orders.reject_order(order["id"])
+        except Exception as e:
+            QMessageBox.warning(self, "Could not reject order", str(e))
+            return
+        self.refresh()
+
+    def mark_prepared_selected(self):
+        order = self.selected_order()
+        if not order:
+            return
+        try:
+            orders.mark_order_prepared(order["id"])
+        except Exception as e:
+            QMessageBox.warning(self, "Could not mark order prepared", str(e))
+            return
+        self.refresh()
+
+    def mark_delivered_selected(self):
+        order = self.selected_order()
+        if not order:
+            return
+        try:
+            orders.mark_order_delivered(order["id"])
+        except Exception as e:
+            QMessageBox.warning(self, "Could not record delivery", str(e))
+            return
+        self.refresh()
+
+    def delete_selected_order(self):
+        order = self.selected_order()
+        if not order:
+            return
+        if order["status"] in ("delivered", "completed"):
+            QMessageBox.information(
+                self, "Cannot delete order",
+                "Delivered and completed orders are protected from deletion.",
+            )
+            return
+        if not self.confirm_order_deletion(order["id"]):
+            return
+        try:
+            orders.delete_order(order["id"])
+        except orders.OrderReceiptCleanupError as error:
+            QMessageBox.warning(self, "Order deleted; receipt cleanup failed", str(error))
+            self.refresh()
+            return
+        except Exception as error:
+            QMessageBox.warning(self, "Could not delete order", str(error))
+            return
+        QMessageBox.information(self, "Order deleted", f"Order #{order['id']} was deleted.")
+        self.refresh()
+
+    def confirm_order_deletion(self, order_id):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Confirm order deletion")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel(
+            f"Permanently delete order #{order_id}, its invoice, payment submissions, "
+            "and uploaded receipts? Orders with confirmed payments cannot be deleted."
+        ))
+        confirmation = QCheckBox("I understand this deletion cannot be undone.")
+        layout.addWidget(confirmation)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        delete_button = buttons.button(QDialogButtonBox.Ok)
+        delete_button.setText("Delete order")
+        delete_button.setEnabled(False)
+        confirmation.toggled.connect(delete_button.setEnabled)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        return dialog.exec() == QDialog.Accepted
+
+    def update_payment_method_ui(self):
+        if not hasattr(self, "receipt_button"):
+            return
+        self.selected_receipt_path = None
+        self.receipt_button.setText("Choose receipt (JPG, PNG, PDF)")
+        is_bank = self.payment_method.currentData() == "bank_transfer"
+        self.receipt_button.setVisible(is_bank)
+        self.transaction_reference.setVisible(is_bank)
+        self.update_customer_payment_controls()
+
+    def customer_order_selection_changed(self):
+        self.selected_receipt_path = None
+        self.receipt_button.setText("Choose receipt (JPG, PNG, PDF)")
+        self.update_customer_payment_controls()
+
+    def choose_receipt(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Select bank transfer receipt", "",
+            "Payment receipts (*.jpg *.jpeg *.png *.pdf)",
+        )
+        if file_path:
+            self.selected_receipt_path = file_path
+            self.receipt_button.setText(file_path.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])
+            self.update_customer_payment_controls()
+
+    def update_customer_payment_controls(self):
+        if self.admin:
+            return
+        order = self.selected_order(silent=True)
+        self.invoice_button.setEnabled(bool(order and order.get("invoice")))
+        if not order or not order.get("invoice"):
+            if order and order["status"] == "approved":
+                self.payment_status.setText(
+                    "This approved order has no invoice. Apply the order-payments migration, "
+                    "then refresh orders."
+                )
+            else:
+                self.payment_status.setText(
+                    "Payment options appear after admin approval and invoice creation."
+                )
+            self.payment_button.setEnabled(False)
+            return
+
+        invoice = order["invoice"]
+        stage = "advance" if order["status"] == "approved" else (
+            "balance" if order["status"] in ("prepared", "delivered") else None
+        )
+        if not stage:
+            status_text = (
+                "Waiting for admin approval."
+                if order["status"] == "pending" else
+                "Your order is approved. Pay the 50% advance to start preparation."
+                if order["status"] == "approved" else
+                f"Invoice #{invoice['id']} — {order['status']}."
+            )
+            if order["status"] == "prepared":
+                status_text = (
+                    f"Your order is prepared. Pay the remaining balance "
+                    f"(PKR {float(invoice['total']) - float(invoice['advance_due']):,.2f}); "
+                    "the admin will deliver it after payment confirmation."
+                )
+            elif order["status"] == "delivered":
+                status_text = (
+                    f"Order delivered. Invoice #{invoice['id']} — "
+                    f"{self.payment_progress(invoice)}."
+                )
+            self.payment_status.setText(status_text)
+            self.payment_button.setEnabled(False)
+            return
+
+        due = float(invoice["advance_due"] if stage == "advance"
+                    else invoice["total"] - invoice["advance_due"])
+        paid = invoice[f"{stage}_paid"]
+        pending = invoice[f"{stage}_pending"]
+        if paid >= due:
+            if stage == "balance" and order["status"] == "prepared":
+                self.payment_status.setText(
+                    "Remaining balance confirmed. Waiting for the admin to mark the order delivered."
+                )
+            else:
+                self.payment_status.setText(f"Invoice #{invoice['id']} — {stage.title()} paid.")
+            self.payment_button.setEnabled(False)
+        elif pending:
+            pending_message = (
+                "Your order is prepared. Balance payment is awaiting admin confirmation; "
+                "the admin will deliver it after confirmation."
+                if stage == "balance" else
+                f"{stage.title()} payment awaiting admin confirmation."
+            )
+            self.payment_status.setText(
+                f"Invoice #{invoice['id']} — {pending_message}"
+            )
+            self.payment_button.setEnabled(False)
+        else:
+            if stage == "balance" and order["status"] == "prepared":
+                self.payment_status.setText(
+                    f"Your order is prepared. Pay the remaining balance "
+                    f"(PKR {due:,.2f}); the admin will deliver it after payment confirmation. "
+                    "Bank transfers require a receipt; cash is confirmed by staff."
+                )
+            else:
+                self.payment_status.setText(
+                    f"Invoice #{invoice['id']} — {stage.title()} due: PKR {due:,.2f}. "
+                    "Bank transfers require receipt; cash is confirmed by staff."
+                )
+            self.payment_button.setEnabled(True)
+        if self.payment_method.currentData() == "bank_transfer":
+            try:
+                details = payments.get_bank_details()
+            except Exception as e:
+                self.payment_status.setText(
+                    f"{self.payment_status.text()} Could not load bank details: {e}"
+                )
+                return
+            if details:
+                self.payment_status.setText(
+                    f"{self.payment_status.text()} | {details['bank_name']}: "
+                    f"{details['account_name']} {details.get('account_number') or details.get('iban')}"
+                )
+            else:
+                self.payment_status.setText(
+                    f"{self.payment_status.text()} Bank transfer details are not configured yet."
+                )
+            if not self.selected_receipt_path:
+                self.payment_status.setText(
+                    f"{self.payment_status.text()} Choose the receipt before submitting."
+                )
+
+    def submit_payment(self):
+        order = self.selected_order()
+        if not order or not order.get("invoice"):
+            return
+        stage = "advance" if order["status"] == "approved" else (
+            "balance" if order["status"] in ("prepared", "delivered") else None
+        )
+        if not stage:
+            return
+        method = self.payment_method.currentData()
+        if method == "bank_transfer":
+            try:
+                bank_details = payments.get_bank_details()
+            except Exception as e:
+                QMessageBox.warning(self, "Bank details", f"Could not load bank details:\n{e}")
+                return
+            if not bank_details:
+                QMessageBox.information(
+                    self, "Bank details",
+                    "An admin must configure the bank details in the Payments tab first.",
+                )
+                return
+            if not self.selected_receipt_path:
+                QMessageBox.information(self, "Payment", "Choose the bank transfer receipt first.")
+                return
+        try:
+            payments.submit_payment(
+                order["invoice"]["id"],
+                stage,
+                method,
+                self.user_id,
+                self.selected_receipt_path,
+                self.transaction_reference.text(),
+            )
+        except Exception as e:
+            QMessageBox.warning(self, "Could not submit payment", str(e))
+            return
+        QMessageBox.information(
+            self, "Payment submitted",
+            "Payment submitted for admin confirmation. Cash payments are confirmed after staff receive them.",
+        )
+        self.selected_receipt_path = None
+        self.refresh()
+
+    def save_invoice_pdf(self):
+        order = self.selected_order()
+        if not order or not order.get("invoice"):
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save invoice", f"invoice-{order['invoice']['id']}.pdf", "PDF files (*.pdf)"
+        )
+        if not path:
+            return
+        invoice = order["invoice"]
+        total = float(invoice["total"])
+        advance = float(invoice["advance_due"])
+        html = (
+            "<html><body><h1>SS STEEL SOLUTIONS</h1>"
+            f"<h2>Invoice #{int(invoice['id'])}</h2>"
+            f"<p>Order: {int(order['id'])}<br>Customer: "
+            f"{escape(str(order.get('customer_name') or ''))}<br>"
+            f"Product: {escape(str(order.get('product_name') or ''))}<br>"
+            f"Quantity: {float(order['quantity_kg']):.3f} kg<br>"
+            f"Rate: PKR {float(order['unit_price']):,.2f} / kg</p>"
+            "<table width='100%' cellspacing='0' cellpadding='6' border='1'>"
+            f"<tr><td>Invoice total</td><td>PKR {total:,.2f}</td></tr>"
+            f"<tr><td>50% advance due</td><td>PKR {advance:,.2f}</td></tr>"
+            f"<tr><td>Balance due after order preparation</td><td>PKR {total - advance:,.2f}</td></tr>"
+            "</table><p>Bank transfer payments require admin confirmation. "
+            "Cash payments are confirmed by staff.</p></body></html>"
+        )
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setOutputFormat(QPrinter.PdfFormat)
+        printer.setOutputFileName(path)
+        document = QTextDocument()
+        document.setHtml(html)
+        document.print_(printer)

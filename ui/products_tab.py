@@ -1,7 +1,8 @@
 """Product / stock table. Admin gets an 'Add product' form, customers see read-only."""
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
                                QHeaderView, QPushButton, QGroupBox, QFormLayout, QLineEdit,
-                               QComboBox, QDoubleSpinBox, QSpinBox, QMessageBox, QAbstractItemView)
+                               QComboBox, QDoubleSpinBox, QSpinBox, QMessageBox, QAbstractItemView,
+                               QDialog, QDialogButtonBox)
 from PySide6.QtCore import Qt
 from core import stock
 
@@ -10,9 +11,52 @@ COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_labe
            ("stock_kg", "Stock (kg)")]
 
 
+class ProductEditorDialog(QDialog):
+    def __init__(self, product, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit product")
+        self.name = QLineEdit(product["name"])
+        self.category = QComboBox()
+        self.category.addItems(stock.CATEGORIES)
+        self.category.setCurrentText(product["category"])
+        self.size = QLineEdit(product.get("size_label") or "")
+        self.grade = QLineEdit(product.get("grade") or "")
+        self.price = QDoubleSpinBox()
+        self.price.setRange(0, 10_000_000)
+        self.price.setDecimals(2)
+        self.price.setValue(float(product["price_per_kg"]))
+        self.pieces = QSpinBox()
+        self.pieces.setRange(0, 10_000_000)
+        self.pieces.setValue(int(product["stock_pieces"]))
+        self.kg = QDoubleSpinBox()
+        self.kg.setRange(0, 100_000_000)
+        self.kg.setDecimals(3)
+        self.kg.setValue(float(product["stock_kg"]))
+
+        form = QFormLayout(self)
+        for label, widget in [
+            ("Name", self.name), ("Category", self.category), ("Size", self.size),
+            ("Grade", self.grade), ("Price per kg", self.price),
+            ("Pieces in stock", self.pieces), ("Stock (kg)", self.kg),
+        ]:
+            form.addRow(label, widget)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def values(self):
+        return (
+            self.name.text(), self.category.currentText(), self.size.text(), self.grade.text(),
+            self.price.value(), self.pieces.value(), self.kg.value(),
+        )
+
+
 class ProductsTab(QWidget):
     def __init__(self, can_edit=False):
         super().__init__()
+        self.can_edit = can_edit
+        self.products = []
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels([c[1] for c in COLUMNS])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -25,6 +69,10 @@ class ProductsTab(QWidget):
         layout = QVBoxLayout(self)
         bar = QHBoxLayout()
         bar.addStretch()
+        if can_edit:
+            edit = QPushButton("Edit selected")
+            edit.clicked.connect(self.edit_selected)
+            bar.addWidget(edit)
         bar.addWidget(refresh)
         layout.addLayout(bar)
         layout.addWidget(self.table)
@@ -59,7 +107,7 @@ class ProductsTab(QWidget):
 
     def refresh(self):
         try:
-            rows = stock.list_products()
+            rows = self.products = stock.list_products()
         except Exception as e:
             QMessageBox.warning(self, "Error", f"Could not load products:\n{e}")
             return
@@ -71,6 +119,22 @@ class ProductsTab(QWidget):
                 if key in ("price_per_kg", "stock_pieces", "stock_kg"):
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.table.setItem(r, c, item)
+
+    def edit_selected(self):
+        selected = self.table.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Edit product", "Select a product first.")
+            return
+        product = self.products[selected[0].row()]
+        dialog = ProductEditorDialog(product, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        try:
+            stock.update_product(product["id"], *dialog.values())
+        except Exception as e:
+            QMessageBox.warning(self, "Could not update product", str(e))
+            return
+        self.refresh()
 
     def add_product(self):
         try:

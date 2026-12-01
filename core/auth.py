@@ -6,57 +6,133 @@ class AuthError(Exception):
     """Message is safe to show to the user."""
 
 
-def login(email, password):
+def login(email, password, expected_role=None):
     email = (email or "").strip()
     if not email or not password:
         raise AuthError("Enter your email and password.")
+    if expected_role not in (None, "customer", "admin"):
+        raise AuthError("Unsupported login type.")
     try:
         res = supabase.auth.sign_in_with_password({"email": email, "password": password})
     except Exception as e:
         raise AuthError("Wrong email or password.") from e
 
     user = res.user
-    rows = supabase.table("profiles").select("*").eq("id", user.id).execute().data
+    try:
+        profiles = supabase.table("profiles")
+        rows = profiles.select("*").eq("id", user.id).execute().data
+        if not rows:
+            metadata = getattr(user, "user_metadata", None) or {}
+            profiles.insert({
+                "id": user.id,
+                "full_name": metadata.get("full_name") or user.email,
+                "phone": metadata.get("phone") or "",
+                "role": "customer",
+            }).execute()
+            rows = profiles.select("*").eq("id", user.id).execute().data
+    except Exception as e:
+        try:
+            supabase.auth.sign_out()
+        except Exception as sign_out_error:
+            raise AuthError(
+                f"Could not load or create your profile: {e}. "
+                f"Signing out also failed: {sign_out_error}"
+            ) from e
+        raise AuthError(f"Could not load or create your profile: {e}") from e
     if not rows:
         supabase.auth.sign_out()
-        raise AuthError("Your account has no profile. Ask the admin to set it up.")
+        raise AuthError("Your profile could not be created. Please try again.")
     p = rows[0]
+    allowed_roles = {
+        "customer": ("customer",),
+        "admin": ("admin", "staff"),
+    }
+    if expected_role and p.get("role") not in allowed_roles[expected_role]:
+        try:
+            supabase.auth.sign_out()
+        except Exception as e:
+            raise AuthError(
+                "This account cannot use the selected login, and signing out failed. "
+                "Please close the app and contact support."
+            ) from e
+        raise AuthError("This account cannot use the selected login.")
     return {
         "id": user.id,
         "email": user.email,
+        "email_confirmed": bool(getattr(user, "email_confirmed_at", None)),
         "full_name": p.get("full_name") or user.email,
+        "phone": getattr(user, "phone", None) or p.get("phone") or "",
         "role": p["role"],  # admin / staff / customer
     }
 
 
 def signup_customer(email, password, full_name, phone=""):
     email = (email or "").strip()
-    if not email or not full_name.strip():
-        raise AuthError("Name and email are required.")
+    full_name = (full_name or "").strip()
+    phone = (phone or "").strip()
+    if not email or not full_name or not phone:
+        raise AuthError("Name, email, and phone are required.")
     if len(password or "") < 6:
         raise AuthError("Password must be at least 6 characters.")
     try:
-        res = supabase.auth.sign_up({"email": email, "password": password})
+        res = supabase.auth.sign_up({
+            "email": email,
+            "password": password,
+            "options": {"data": {"full_name": full_name, "phone": phone}},
+        })
     except Exception as e:
         raise AuthError(f"Could not create account: {e}") from e
 
     if res.session is None:
-        raise AuthError(
-            "Account created, but Supabase is waiting for email confirmation. "
-            "Confirm the email, or turn off 'Confirm email' in Supabase "
-            "(Authentication > Sign In / Providers > Email) while developing."
-        )
-    uid = res.user.id
+        return False
+    if res.user is None:
+        raise AuthError("Supabase created the account but did not return its user profile.")
     try:
-        supabase.table("profiles").insert(
-            {"id": uid, "full_name": full_name.strip(), "phone": phone, "role": "customer"}
-        ).execute()
-        supabase.table("customers").insert(
-            {"user_id": uid, "name": full_name.strip(), "phone": phone}
-        ).execute()
+        _ensure_customer_profile(res.user)
     except Exception as e:
-        raise AuthError(f"Account created but profile failed: {e}") from e
-    supabase.auth.sign_out()
+        raise AuthError(f"Account created but its profile could not be saved: {e}") from e
+    try:
+        supabase.auth.sign_out()
+    except Exception as e:
+        raise AuthError(f"Account created, but its session could not be closed: {e}") from e
+    return True
+
+
+def complete_customer_signup(email, code):
+    response = verify_email_otp(email, code)
+    if not response.user:
+        raise AuthError("Email was verified, but Supabase did not return the account.")
+    try:
+        _ensure_customer_profile(response.user)
+    except Exception as e:
+        try:
+            supabase.auth.sign_out()
+        except Exception as sign_out_error:
+            raise AuthError(
+                f"Email verified, but the customer profile could not be saved: {e}. "
+                f"Signing out also failed: {sign_out_error}"
+            ) from e
+        raise AuthError(f"Email verified, but the customer profile could not be saved: {e}") from e
+    try:
+        supabase.auth.sign_out()
+    except Exception as e:
+        raise AuthError(f"Email verified, but the session could not be closed: {e}") from e
+
+
+def _ensure_customer_profile(user):
+    rows = (
+        supabase.table("profiles").select("id")
+        .eq("id", user.id).limit(1).execute().data
+    )
+    if rows:
+        return
+    metadata = getattr(user, "user_metadata", None) or {}
+    supabase.table("profiles").insert({
+        "id": user.id,
+        "full_name": metadata.get("full_name") or user.email,
+        "phone": metadata.get("phone") or "",
+        "role": "customer",
+    }).execute()
 
 
 def logout():
@@ -64,3 +140,132 @@ def logout():
         supabase.auth.sign_out()
     except Exception:
         pass
+
+
+def request_email_otp(email):
+    email = (email or "").strip().lower()
+    if not email or "@" not in email:
+        raise AuthError("Enter a valid email address.")
+    try:
+        supabase.auth.sign_in_with_otp({
+            "email": email,
+            "options": {"should_create_user": True},
+        })
+    except Exception as e:
+        raise AuthError(f"Could not send verification code: {e}") from e
+
+
+def verify_email_otp(email, code):
+    email = (email or "").strip().lower()
+    code = (code or "").strip()
+    if not code:
+        raise AuthError("Enter the 6-digit code.")
+    try:
+        res = supabase.auth.verify_otp({
+            "email": email,
+            "token": code,
+            "type": "email",
+        })
+        return res
+    except Exception as e:
+        raise AuthError(f"Invalid or expired code: {e}") from e
+
+
+def request_password_reset(email):
+    email = (email or "").strip().lower()
+    if not email or "@" not in email:
+        raise AuthError("Enter a valid email address.")
+    try:
+        supabase.auth.reset_password_for_email(email)
+    except Exception as e:
+        raise AuthError(f"Could not send password reset code: {e}") from e
+
+
+def complete_password_reset(email, code, new_password):
+    email = (email or "").strip().lower()
+    code = (code or "").strip()
+    if not email or "@" not in email:
+        raise AuthError("Enter a valid email address.")
+    if not code:
+        raise AuthError("Enter the 6-digit reset code.")
+    if len(new_password or "") < 6:
+        raise AuthError("Password must be at least 6 characters.")
+
+    try:
+        response = supabase.auth.verify_otp({
+            "email": email,
+            "token": code,
+            "type": "recovery",
+        })
+    except Exception as e:
+        raise AuthError(f"Invalid or expired reset code: {e}") from e
+    if not response.user:
+        raise AuthError("The code was accepted, but Supabase did not return the account.")
+
+    try:
+        profiles = (
+            supabase.table("profiles").select("role")
+            .eq("id", response.user.id).limit(1).execute().data
+        )
+    except Exception as e:
+        try:
+            supabase.auth.sign_out()
+        except Exception as sign_out_error:
+            raise AuthError(
+                f"Could not verify the account type: {e}. "
+                f"Closing the recovery session also failed: {sign_out_error}"
+            ) from e
+        raise AuthError(f"Could not verify the account type: {e}") from e
+    if not profiles or profiles[0].get("role") != "customer":
+        try:
+            supabase.auth.sign_out()
+        except Exception as e:
+            raise AuthError(
+                "Password reset is available only for customer accounts, and "
+                f"the recovery session could not be closed: {e}"
+            ) from e
+        raise AuthError("Password reset is available only for customer accounts.")
+
+    try:
+        supabase.auth.update_user({"password": new_password})
+    except Exception as e:
+        try:
+            supabase.auth.sign_out()
+        except Exception as sign_out_error:
+            raise AuthError(
+                f"Could not update the password: {e}. "
+                f"Closing the recovery session also failed: {sign_out_error}"
+            ) from e
+        raise AuthError(f"Could not update the password: {e}") from e
+    try:
+        supabase.auth.sign_out()
+    except Exception as e:
+        raise AuthError(f"Password changed, but the recovery session could not be closed: {e}") from e
+
+
+def request_email_change(email):
+    email = (email or "").strip()
+    if not email:
+        raise AuthError("Enter an email address.")
+    try:
+        supabase.auth.update_user({"email": email})
+    except Exception as e:
+        raise AuthError(f"Could not send email verification code: {e}") from e
+
+
+def verify_contact_change(contact_type, value, token):
+    value = (value or "").strip()
+    token = (token or "").strip()
+    if not value or not token:
+        raise AuthError("Enter the contact detail and OTP.")
+    if contact_type != "email":
+        raise AuthError("Unsupported contact type.")
+    try:
+        supabase.auth.verify_otp({
+            "email": value,
+            "token": token,
+            "type": "email_change",
+        })
+        supabase.rpc("sync_verified_contact", {}).execute()
+    except Exception as e:
+        raise AuthError(f"Could not verify the new email: {e}") from e

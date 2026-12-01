@@ -16,11 +16,16 @@ class AppController:
         self.login.show()
 
     def open_main(self, user):
-        self.login.hide()
         if user["role"] in ("admin", "staff"):
             self.main = AdminWindow(user)
-        else:
+        elif user["role"] == "customer":
             self.main = CustomerWindow(user)
+        else:
+            auth.logout()
+            self.login.error.setText("This account has an unsupported role.")
+            self.login.show()
+            return
+        self.login.hide()
         self.main.logout_requested.connect(self.on_logout)
         self.main.show()
 

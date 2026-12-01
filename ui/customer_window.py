@@ -2,6 +2,7 @@ from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QL
 from PySide6.QtCore import Signal
 from ui.products_tab import ProductsTab
 from ui.calculator_widget import CalculatorWidget
+from ui.orders_tab import OrdersTab
 
 
 class CustomerWindow(QMainWindow):
@@ -26,8 +27,8 @@ class CustomerWindow(QMainWindow):
 
         tabs = QTabWidget()
         tabs.addTab(ProductsTab(can_edit=False), "Catalog")
+        tabs.addTab(OrdersTab(user_id=user["id"]), "My Orders")
         tabs.addTab(CalculatorWidget(), "Weight Calculator")
-        # Next step: My Orders
 
         root = QWidget()
         lay = QVBoxLayout(root)
