@@ -3,22 +3,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QComboBox,
                                QDoubleSpinBox, QSpinBox, QLabel, QPushButton)
 from PySide6.QtCore import Qt
 from core.weight_calculator import calculate
-
-# steel type -> (display name, [(parameter, label, unit)])
-TYPES = {
-    "plate": ("Plate / Sheet", [("length_mm", "Length", "mm"), ("width_mm", "Width", "mm"),
-                                ("thickness_mm", "Thickness", "mm")]),
-    "round_bar": ("Round bar", [("diameter_mm", "Diameter", "mm"), ("length_m", "Length", "m")]),
-    "rebar": ("Rebar", [("diameter_mm", "Diameter", "mm"), ("length_m", "Length", "m")]),
-    "square_bar": ("Square bar", [("side_mm", "Side", "mm"), ("length_m", "Length", "m")]),
-    "flat_bar": ("Flat bar", [("width_mm", "Width", "mm"), ("thickness_mm", "Thickness", "mm"),
-                              ("length_m", "Length", "m")]),
-    "pipe": ("Pipe", [("outer_diameter_mm", "Outer diameter", "mm"),
-                      ("wall_thickness_mm", "Wall thickness", "mm"), ("length_m", "Length", "m")]),
-    "angle": ("Angle", [("leg1_mm", "Leg 1", "mm"), ("leg2_mm", "Leg 2", "mm"),
-                        ("thickness_mm", "Thickness", "mm"), ("length_m", "Length", "m")]),
-    "beam": ("Beam / Channel", [("kg_per_metre", "Weight per metre", "kg/m"), ("length_m", "Length", "m")]),
-}
+from core.product_dimensions import TYPES
 
 
 class CalculatorWidget(QWidget):

@@ -10,13 +10,42 @@ create table if not exists profiles (
 create table if not exists products (
   id bigint generated always as identity primary key,
   name text not null,
-  category text not null check (category in ('plate','round_bar','rebar','square_bar','flat_bar','pipe','angle','beam')),
+  category text not null check (category in ('Sheet','round_bar shaft','rebar','square_bar','flat_bar','angle','I beam','H beam')),
   size_label text,                       -- e.g. '12 mm', '48.3x3.2'
   grade text,
   price_per_kg numeric(10,2) not null default 0,
   stock_pieces int not null default 0,
   stock_kg numeric(12,3) not null default 0
 );
+
+do $$
+declare
+  constraint_name text;
+begin
+  select c.conname into constraint_name
+  from pg_constraint c
+  join pg_class t on t.oid = c.conrelid
+  join pg_namespace n on n.oid = t.relnamespace
+  where n.nspname = 'public'
+    and t.relname = 'products'
+    and c.contype = 'c'
+    and pg_get_constraintdef(c.oid) ilike '%category%'
+  limit 1;
+
+  if constraint_name is not null then
+    execute format('alter table public.products drop constraint %I', constraint_name);
+  end if;
+end $$;
+
+-- Migrate existing product categories after dropping the old constraint.
+update products set category = 'Sheet' where category = 'plate';
+update products set category = 'round_bar shaft' where category = 'round_bar';
+update products set category = 'H beam' where category = 'beam';
+update products set category = 'Sheet' where category = 'pipe';
+
+alter table products
+  add constraint products_category_check
+  check (category in ('Sheet','round_bar shaft','rebar','square_bar','flat_bar','angle','I beam','H beam'));
 
 create table if not exists inward_stock (
   id bigint generated always as identity primary key,
@@ -112,8 +141,8 @@ create table if not exists payments (
 -- Sample products
 insert into products (name, category, size_label, grade, price_per_kg, stock_pieces, stock_kg) values
   ('Rebar 12mm', 'rebar', '12 mm x 12 m', 'Grade 60', 260, 100, 1065.6),
-  ('MS Plate 10mm', 'plate', '2440x1220x10', 'A36', 280, 10, 2336.8),
-  ('GI Pipe 48.3', 'pipe', '48.3x3.2 x 6 m', 'ASTM A53', 310, 50, 1068);
+  ('MS Sheet 10mm', 'Sheet', '2440x1220x10', 'A36', 280, 10, 2336.8),
+  ('H Beam 200mm', 'H beam', '200 mm', 'A36', 310, 50, 795);
 
 -- Security: turn on Row Level Security
 alter table profiles enable row level security;

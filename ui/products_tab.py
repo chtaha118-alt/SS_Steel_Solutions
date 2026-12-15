@@ -1,10 +1,12 @@
 """Product / stock table. Admin gets an 'Add product' form, customers see read-only."""
+import re
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
                                QHeaderView, QPushButton, QGroupBox, QFormLayout, QLineEdit,
                                QComboBox, QDoubleSpinBox, QSpinBox, QMessageBox, QAbstractItemView,
                                QDialog, QDialogButtonBox)
 from PySide6.QtCore import Qt
 from core import stock
+from core.product_dimensions import TYPES
 
 COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_label", "Size"),
            ("grade", "Grade"), ("price_per_kg", "Price / kg"), ("stock_pieces", "Pieces"),
@@ -19,7 +21,9 @@ class ProductEditorDialog(QDialog):
         self.category = QComboBox()
         self.category.addItems(stock.CATEGORIES)
         self.category.setCurrentText(product["category"])
-        self.size = QLineEdit(product.get("size_label") or "")
+        self.original_category = product["category"]
+        self.original_size = product.get("size_label") or ""
+        self.dimension_inputs = {}
         self.grade = QLineEdit(product.get("grade") or "")
         self.price = QDoubleSpinBox()
         self.price.setRange(0, 10_000_000)
@@ -38,12 +42,17 @@ class ProductEditorDialog(QDialog):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
         form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.dimensions_widget = QWidget()
+        self.dimensions_form = QFormLayout(self.dimensions_widget)
+        self.dimensions_form.setContentsMargins(0, 0, 0, 0)
         for label, widget in [
-            ("Name", self.name), ("Category", self.category), ("Size", self.size),
-            ("Grade", self.grade), ("Price per kg", self.price),
+            ("Name", self.name), ("Category", self.category),
+            ("Dimensions", self.dimensions_widget), ("Grade", self.grade), ("Price per kg", self.price),
             ("Pieces in stock", self.pieces), ("Stock (kg)", self.kg),
         ]:
             form.addRow(label, widget)
+        self.category.currentTextChanged.connect(self.build_dimension_fields)
+        self.build_dimension_fields(self.category.currentText())
         buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -51,8 +60,48 @@ class ProductEditorDialog(QDialog):
 
     def values(self):
         return (
-            self.name.text(), self.category.currentText(), self.size.text(), self.grade.text(),
+            self.name.text(), self.category.currentText(), self.dimension_size_label(), self.grade.text(),
             self.price.value(), self.pieces.value(), self.kg.value(),
+        )
+
+    def build_dimension_fields(self, category):
+        while self.dimensions_form.rowCount():
+            self.dimensions_form.removeRow(0)
+        self.dimension_inputs = {}
+        for key, label, unit in TYPES[category][1]:
+            box = QDoubleSpinBox()
+            box.setRange(0, 1_000_000)
+            box.setDecimals(3)
+            box.setSuffix(f" {unit}")
+            self.dimension_inputs[key] = box
+            self.dimensions_form.addRow(label, box)
+        if category == self.original_category:
+            self._load_dimension_values(self.original_size)
+
+    def _load_dimension_values(self, size_label):
+        for _, label, unit in TYPES[self.original_category][1]:
+            match = re.search(
+                rf"{re.escape(label)}:\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)\s*{re.escape(unit)}",
+                size_label,
+            )
+            if match:
+                key = next(key for key, field_label, _ in TYPES[self.original_category][1]
+                           if field_label == label)
+                self.dimension_inputs[key].setValue(float(match.group(1)))
+
+    def dimension_size_label(self):
+        fields = TYPES[self.category.currentText()][1]
+        values = [(key, label, unit, self.dimension_inputs[key].value())
+                  for key, label, unit in fields]
+        populated = [value > 0 for _, _, _, value in values]
+        if not any(populated):
+            if self.category.currentText() == self.original_category and self.original_size:
+                return self.original_size
+            raise ValueError("Enter all dimensions for the selected category.")
+        if not all(populated):
+            raise ValueError("Enter all dimensions for the selected category.")
+        return "; ".join(
+            f"{label}: {value:g} {unit}" for _, label, unit, value in values
         )
 
 
@@ -97,7 +146,10 @@ class ProductsTab(QWidget):
         self.f_name = QLineEdit()
         self.f_cat = QComboBox()
         self.f_cat.addItems(stock.CATEGORIES)
-        self.f_size = QLineEdit()
+        self.f_dimension_inputs = {}
+        self.f_dimensions_widget = QWidget()
+        self.f_dimensions_form = QFormLayout(self.f_dimensions_widget)
+        self.f_dimensions_form.setContentsMargins(0, 0, 0, 0)
         self.f_grade = QLineEdit()
         self.f_price = QDoubleSpinBox()
         self.f_price.setRange(0, 10_000_000)
@@ -106,14 +158,39 @@ class ProductsTab(QWidget):
         self.f_kg = QDoubleSpinBox()
         self.f_kg.setRange(0, 100_000_000)
         self.f_kg.setDecimals(3)
-        for label, w in [("Name", self.f_name), ("Category", self.f_cat), ("Size", self.f_size),
+        for label, w in [("Name", self.f_name), ("Category", self.f_cat),
+                         ("Dimensions", self.f_dimensions_widget),
                          ("Grade", self.f_grade), ("Price per kg", self.f_price),
                          ("Pieces in stock", self.f_pieces), ("Stock (kg)", self.f_kg)]:
             form.addRow(label, w)
+        self.f_cat.currentTextChanged.connect(self.build_add_dimension_fields)
+        self.build_add_dimension_fields(self.f_cat.currentText())
         add = QPushButton("Add product")
         add.clicked.connect(self.add_product)
         form.addRow(add)
         return box
+
+    def build_add_dimension_fields(self, category):
+        while self.f_dimensions_form.rowCount():
+            self.f_dimensions_form.removeRow(0)
+        self.f_dimension_inputs = {}
+        for key, label, unit in TYPES[category][1]:
+            box = QDoubleSpinBox()
+            box.setRange(0, 1_000_000)
+            box.setDecimals(3)
+            box.setSuffix(f" {unit}")
+            self.f_dimension_inputs[key] = box
+            self.f_dimensions_form.addRow(label, box)
+
+    def add_dimension_size_label(self):
+        fields = TYPES[self.f_cat.currentText()][1]
+        values = [(key, label, unit, self.f_dimension_inputs[key].value())
+                  for key, label, unit in fields]
+        if not all(value > 0 for _, _, _, value in values):
+            raise ValueError("Enter all dimensions for the selected category.")
+        return "; ".join(
+            f"{label}: {value:g} {unit}" for _, label, unit, value in values
+        )
 
     def refresh(self):
         try:
@@ -148,13 +225,14 @@ class ProductsTab(QWidget):
 
     def add_product(self):
         try:
-            stock.add_product(self.f_name.text(), self.f_cat.currentText(), self.f_size.text(),
+            stock.add_product(self.f_name.text(), self.f_cat.currentText(), self.add_dimension_size_label(),
                               self.f_grade.text(), self.f_price.value(),
                               self.f_pieces.value(), self.f_kg.value())
         except Exception as e:
             QMessageBox.warning(self, "Could not add product", str(e))
             return
         self.f_name.clear()
-        self.f_size.clear()
+        for field in self.f_dimension_inputs.values():
+            field.setValue(0)
         self.f_grade.clear()
         self.refresh()

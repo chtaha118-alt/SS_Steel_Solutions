@@ -2,8 +2,16 @@
 import math
 from core.supabase_client import supabase
 
-CATEGORIES = ["plate", "round_bar", "rebar", "square_bar", "flat_bar", "pipe", "angle", "beam"]
-
+CATEGORIES = [
+    "Sheet",
+    "round_bar shaft",
+    "rebar",
+    "square_bar",
+    "flat_bar",
+    "angle",
+    "I beam",
+    "H beam",
+]
 
 def list_products():
     return supabase.table("products").select("*").order("id").execute().data
