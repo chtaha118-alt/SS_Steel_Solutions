@@ -1,0 +1,137 @@
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
+    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget,
+)
+from core import orders
+
+
+class CustomerProfileDetails(QWidget):
+    def __init__(self, profile=None, editable=False, parent=None):
+        super().__init__(parent)
+        self.editable = editable
+
+        self.email = QLineEdit()
+        self.email.setReadOnly(True)
+        self.name = QLineEdit()
+        self.name.setReadOnly(not editable)
+        self.phone = QLineEdit()
+        self.phone.setReadOnly(not editable)
+        self.phone.setPlaceholderText("Add your phone number")
+        self.address = QPlainTextEdit()
+        self.address.setReadOnly(not editable)
+        self.address.setMinimumHeight(72)
+        self.address.setMaximumHeight(120)
+        self.address.setPlaceholderText("Enter your delivery address")
+
+        group = QGroupBox("Customer profile")
+        form = QFormLayout(group)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        form.addRow("Email", self.email)
+        form.addRow("Full name", self.name)
+        form.addRow("Phone", self.phone)
+        form.addRow("Address", self.address)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(group)
+        self.set_profile(profile or {})
+
+    def set_profile(self, profile):
+        values = {
+            "email": profile.get("email"),
+            "name": profile.get("full_name"),
+            "phone": profile.get("phone"),
+            "address": profile.get("address"),
+        }
+        for field_name, value in values.items():
+            field = getattr(self, field_name)
+            text = (value or "").strip()
+            if field_name == "email" or not self.editable:
+                text = text or "Not provided"
+            if field_name == "address":
+                field.setPlainText(text)
+            else:
+                field.setText(text)
+
+
+class CustomerProfileTab(QWidget):
+    profile_saved = Signal(str)
+
+    def __init__(self, user):
+        super().__init__()
+        self.user = user
+        self.details = CustomerProfileDetails(editable=True)
+
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.load_profile)
+        save = QPushButton("Save profile")
+        save.clicked.connect(self.save_profile)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(refresh)
+        actions.addWidget(save)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+        layout.addWidget(self.details)
+        layout.addLayout(actions)
+        layout.addStretch()
+
+    def load_profile(self):
+        try:
+            profile = orders.get_customer_profile_for_user(self.user["id"])
+        except Exception as error:
+            QMessageBox.warning(
+                self, "Customer profile", f"Could not load profile details:\n{error}"
+            )
+            profile = {}
+        profile = profile or {}
+        self.details.set_profile({
+            "email": profile.get("email") or self.user.get("email"),
+            "full_name": profile.get("full_name") or self.user.get("full_name"),
+            "phone": profile.get("phone") or self.user.get("phone"),
+            "address": profile.get("address"),
+        })
+
+    def save_profile(self):
+        full_name = self.details.name.text().strip()
+        if not full_name:
+            QMessageBox.warning(self, "Customer profile", "Enter your full name.")
+            return
+        address = self.details.address.toPlainText().strip()
+        phone = self.details.phone.text().strip()
+        try:
+            orders.save_customer_profile(full_name, address, phone)
+        except Exception as error:
+            QMessageBox.warning(
+                self, "Customer profile", f"Could not save profile details:\n{error}"
+            )
+            return
+        self.user["full_name"] = full_name
+        self.user["phone"] = phone
+        self.details.set_profile({
+            "email": self.details.email.text(),
+            "full_name": full_name,
+            "phone": phone,
+            "address": address,
+        })
+        self.profile_saved.emit(full_name)
+        QMessageBox.information(self, "Customer profile", "Profile details saved.")
+
+
+class CustomerProfileDialog(QDialog):
+    def __init__(self, profile, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Customer profile")
+        self.setMinimumWidth(440)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(12)
+        layout.addWidget(CustomerProfileDetails(profile, editable=False))
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)

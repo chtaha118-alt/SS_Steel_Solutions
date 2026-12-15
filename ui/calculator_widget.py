@@ -1,6 +1,7 @@
 """Weight calculator tab, shared by Admin and Customer windows."""
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QComboBox,
                                QDoubleSpinBox, QSpinBox, QLabel, QPushButton)
+from PySide6.QtCore import Qt
 from core.weight_calculator import calculate
 
 # steel type -> (display name, [(parameter, label, unit)])
@@ -31,6 +32,9 @@ class CalculatorWidget(QWidget):
         self.type_box.currentIndexChanged.connect(self.build_fields)
 
         self.form = QFormLayout()
+        self.form.setHorizontalSpacing(12)
+        self.form.setVerticalSpacing(10)
+        self.form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.qty = QSpinBox()
         self.qty.setRange(1, 1_000_000)
         self.price = QDoubleSpinBox()
@@ -46,11 +50,19 @@ class CalculatorWidget(QWidget):
         self.result.setStyleSheet("font-size: 15px; padding: 8px;")
 
         top = QFormLayout()
+        top.setHorizontalSpacing(12)
+        top.setVerticalSpacing(10)
+        top.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         top.addRow("Steel type", self.type_box)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
         layout.addLayout(top)
         layout.addLayout(self.form)
         bottom = QFormLayout()
+        bottom.setHorizontalSpacing(12)
+        bottom.setVerticalSpacing(10)
+        bottom.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         bottom.addRow("Quantity (pieces)", self.qty)
         bottom.addRow("Price (optional)", self.price)
         layout.addLayout(bottom)

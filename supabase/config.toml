@@ -1,0 +1,4 @@
+project_id = "ncnlohtckbvjkqbsubbq"
+
+[functions.request-password-reset]
+verify_jwt = false

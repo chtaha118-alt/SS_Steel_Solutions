@@ -34,6 +34,10 @@ class ProductEditorDialog(QDialog):
         self.kg.setValue(float(product["stock_kg"]))
 
         form = QFormLayout(self)
+        form.setContentsMargins(20, 20, 20, 20)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         for label, widget in [
             ("Name", self.name), ("Category", self.category), ("Size", self.size),
             ("Grade", self.grade), ("Price per kg", self.price),
@@ -67,7 +71,10 @@ class ProductsTab(QWidget):
         refresh.clicked.connect(self.refresh)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
         bar = QHBoxLayout()
+        bar.setSpacing(8)
         bar.addStretch()
         if can_edit:
             edit = QPushButton("Edit selected")
@@ -84,6 +91,9 @@ class ProductsTab(QWidget):
     def build_add_form(self):
         box = QGroupBox("Add product")
         form = QFormLayout(box)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.f_name = QLineEdit()
         self.f_cat = QComboBox()
         self.f_cat.addItems(stock.CATEGORIES)

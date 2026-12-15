@@ -1,8 +1,8 @@
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QFormLayout, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QTableWidgetItem, QVBoxLayout, QWidget, QGroupBox)
 
 from core import payments
 
@@ -19,9 +19,12 @@ class PaymentsTab(QWidget):
         )
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         controls = QHBoxLayout()
+        controls.setSpacing(8)
         refresh = QPushButton("Refresh")
         refresh.clicked.connect(self.refresh)
         self.view_receipt = QPushButton("View receipt")
@@ -37,28 +40,35 @@ class PaymentsTab(QWidget):
         controls.addStretch()
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
+        instructions = QLabel(
             "Confirm bank transfers after checking the receipt. Confirm cash only after staff "
             "receive it. Confirmed advance payment is required before delivery."
-        ))
+        )
+        instructions.setWordWrap(True)
+        layout.addWidget(instructions)
         layout.addLayout(controls)
         layout.addWidget(self.table)
 
         if user.get("role") == "admin":
-            layout.addWidget(QLabel("Bank details shown to customers"))
+            bank_group = QGroupBox("Bank details shown to customers")
             self.bank_name = QLineEdit()
             self.account_name = QLineEdit()
             self.account_number = QLineEdit()
             self.iban = QLineEdit()
-            form = QFormLayout()
+            form = QFormLayout(bank_group)
+            form.setHorizontalSpacing(12)
+            form.setVerticalSpacing(8)
+            form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
             form.addRow("Bank", self.bank_name)
             form.addRow("Account name", self.account_name)
             form.addRow("Account number", self.account_number)
             form.addRow("IBAN", self.iban)
-            layout.addLayout(form)
             save_bank = QPushButton("Save bank details")
             save_bank.clicked.connect(self.save_bank_details)
-            layout.addWidget(save_bank)
+            form.addRow(save_bank)
+            layout.addWidget(bank_group)
             self.load_bank_details()
         self.refresh()
 

@@ -1,5 +1,6 @@
 """Login, signup and logout using Supabase Auth."""
-from core.supabase_client import supabase
+import httpx
+from core.supabase_client import SUPABASE_KEY, SUPABASE_URL, supabase
 
 
 class AuthError(Exception):
@@ -25,6 +26,7 @@ def login(email, password, expected_role=None):
             metadata = getattr(user, "user_metadata", None) or {}
             profiles.insert({
                 "id": user.id,
+                "email": user.email,
                 "full_name": metadata.get("full_name") or user.email,
                 "phone": metadata.get("phone") or "",
                 "role": "customer",
@@ -129,6 +131,7 @@ def _ensure_customer_profile(user):
     metadata = getattr(user, "user_metadata", None) or {}
     supabase.table("profiles").insert({
         "id": user.id,
+        "email": user.email,
         "full_name": metadata.get("full_name") or user.email,
         "phone": metadata.get("phone") or "",
         "role": "customer",
@@ -176,9 +179,30 @@ def request_password_reset(email):
     if not email or "@" not in email:
         raise AuthError("Enter a valid email address.")
     try:
-        supabase.auth.reset_password_for_email(email)
-    except Exception as e:
-        raise AuthError(f"Could not send password reset code: {e}") from e
+        response = httpx.post(
+            f"{SUPABASE_URL.rstrip('/')}/functions/v1/request-password-reset",
+            headers={
+                "apikey": SUPABASE_KEY,
+                "Authorization": f"Bearer {SUPABASE_KEY}",
+            },
+            json={"email": email},
+            timeout=15.0,
+        )
+        response.raise_for_status()
+    except httpx.HTTPStatusError as e:
+        try:
+            response_body = e.response.json()
+        except ValueError:
+            response_body = {}
+        detail = (
+            response_body.get("error")
+            if isinstance(response_body, dict) else None
+        )
+        if not isinstance(detail, str) or not detail.strip():
+            detail = "Could not send password reset code."
+        raise AuthError(detail) from e
+    except httpx.RequestError as e:
+        raise AuthError("Could not reach the password reset service.") from e
 
 
 def complete_password_reset(email, code, new_password):
@@ -244,9 +268,9 @@ def complete_password_reset(email, code, new_password):
 
 
 def request_email_change(email):
-    email = (email or "").strip()
-    if not email:
-        raise AuthError("Enter an email address.")
+    email = (email or "").strip().lower()
+    if not email or "@" not in email:
+        raise AuthError("Enter a valid email address.")
     try:
         supabase.auth.update_user({"email": email})
     except Exception as e:
@@ -262,10 +286,26 @@ def verify_contact_change(contact_type, value, token):
         raise AuthError("Unsupported contact type.")
     try:
         supabase.auth.verify_otp({
-            "email": value,
+            "email": value.lower(),
             "token": token,
             "type": "email_change",
         })
         supabase.rpc("sync_verified_contact", {}).execute()
     except Exception as e:
         raise AuthError(f"Could not verify the new email: {e}") from e
+
+
+def change_customer_password(current_password, new_password, confirm_password):
+    if not current_password:
+        raise AuthError("Enter your current password.")
+    if len(new_password or "") < 6:
+        raise AuthError("New password must be at least 6 characters.")
+    if new_password != confirm_password:
+        raise AuthError("The new passwords do not match.")
+    try:
+        supabase.auth.update_user({
+            "current_password": current_password,
+            "password": new_password,
+        })
+    except Exception as e:
+        raise AuthError(f"Could not change your password: {e}") from e

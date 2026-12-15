@@ -1,12 +1,13 @@
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
                                QHeaderView, QPushButton, QMessageBox, QAbstractItemView,
                                QComboBox, QDoubleSpinBox, QLabel, QLineEdit, QFileDialog,
-                               QCheckBox, QDialog, QDialogButtonBox)
+                               QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QFormLayout)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter
 from html import escape
 from core import orders, payments, stock
+from ui.customer_profile import CustomerProfileDialog
 
 
 class OrdersTab(QWidget):
@@ -23,11 +24,17 @@ class OrdersTab(QWidget):
         self.table.setHorizontalHeaderLabels(headings)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
         if not admin:
-            order_bar = QHBoxLayout()
+            order_group = QGroupBox("Place an order")
+            order_form = QFormLayout(order_group)
+            order_form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.product = QComboBox()
             self.quantity = QDoubleSpinBox()
             self.quantity.setRange(0.001, 999_999_999.999)
@@ -36,17 +43,21 @@ class OrdersTab(QWidget):
             self.stock_note = QLabel()
             place = QPushButton("Place order")
             place.clicked.connect(self.place_order)
-            order_bar.addWidget(QLabel("Product"))
-            order_bar.addWidget(self.product, 3)
-            order_bar.addWidget(QLabel("Quantity (kg)"))
-            order_bar.addWidget(self.quantity)
-            order_bar.addWidget(self.stock_note, 2)
-            order_bar.addWidget(place)
-            layout.addLayout(order_bar)
+            order_form.addRow("Product", self.product)
+            quantity_controls = QHBoxLayout()
+            quantity_controls.addWidget(self.quantity)
+            quantity_controls.addWidget(self.stock_note, 1)
+            quantity_controls.addStretch()
+            quantity_controls.addWidget(place)
+            order_form.addRow("Quantity (kg)", quantity_controls)
+            layout.addWidget(order_group)
             self.product.currentIndexChanged.connect(self.update_stock_note)
             self.load_products()
-            payment_bar = QHBoxLayout()
+
+            payment_group = QGroupBox("Payment")
+            payment_layout = QVBoxLayout(payment_group)
             self.payment_status = QLabel("Select an approved order to view payment options.")
+            self.payment_status.setWordWrap(True)
             self.payment_method = QComboBox()
             self.payment_method.addItem("Bank transfer", "bank_transfer")
             self.payment_method.addItem("Cash", "cash")
@@ -58,13 +69,18 @@ class OrdersTab(QWidget):
             self.payment_button.clicked.connect(self.submit_payment)
             self.invoice_button = QPushButton("Save invoice PDF")
             self.invoice_button.clicked.connect(self.save_invoice_pdf)
-            payment_bar.addWidget(self.payment_status, 3)
-            payment_bar.addWidget(self.payment_method)
-            payment_bar.addWidget(self.transaction_reference)
-            payment_bar.addWidget(self.receipt_button)
-            payment_bar.addWidget(self.payment_button)
-            payment_bar.addWidget(self.invoice_button)
-            layout.addLayout(payment_bar)
+            payment_fields = QHBoxLayout()
+            payment_fields.addWidget(QLabel("Method"))
+            payment_fields.addWidget(self.payment_method)
+            payment_fields.addWidget(self.transaction_reference, 1)
+            payment_actions = QHBoxLayout()
+            payment_actions.addWidget(self.receipt_button)
+            payment_actions.addWidget(self.payment_button)
+            payment_actions.addWidget(self.invoice_button)
+            payment_layout.addWidget(self.payment_status)
+            payment_layout.addLayout(payment_fields)
+            payment_layout.addLayout(payment_actions)
+            layout.addWidget(payment_group)
             self.selected_receipt_path = None
             self.payment_method.currentIndexChanged.connect(self.update_payment_method_ui)
             self.table.itemSelectionChanged.connect(self.customer_order_selection_changed)
@@ -76,6 +92,15 @@ class OrdersTab(QWidget):
         refresh.clicked.connect(self.refresh)
         action_bar.addWidget(refresh)
         if admin:
+            self.view_customer_profile_button = QPushButton("View customer profile")
+            self.view_customer_profile_button.setEnabled(False)
+            self.view_customer_profile_button.clicked.connect(
+                self.view_selected_customer_profile
+            )
+            action_bar.addWidget(self.view_customer_profile_button)
+            self.table.itemSelectionChanged.connect(
+                self.update_customer_profile_button
+            )
             for label, action in [
                 ("Approve", self.approve_selected),
                 ("Reject", self.reject_selected),
@@ -94,7 +119,7 @@ class OrdersTab(QWidget):
             cancel.clicked.connect(self.cancel_selected)
             action_bar.addWidget(cancel)
         layout.addLayout(action_bar)
-        layout.addWidget(self.table)
+        layout.addWidget(self.table, 1)
         self.refresh()
 
     def load_products(self):
@@ -170,6 +195,30 @@ class OrdersTab(QWidget):
                 QMessageBox.information(self, "Orders", "Select an order first.")
             return None
         return self.rows[selected[0].row()]
+
+    def update_customer_profile_button(self):
+        order = self.selected_order(silent=True)
+        self.view_customer_profile_button.setEnabled(
+            bool(order and order.get("customer_id"))
+        )
+
+    def view_selected_customer_profile(self):
+        order = self.selected_order()
+        if not order:
+            return
+        try:
+            profile = orders.get_customer_profile_for_order(order["customer_id"])
+        except Exception as error:
+            QMessageBox.warning(
+                self, "Customer profile", f"Could not load customer details:\n{error}"
+            )
+            return
+        if not profile:
+            QMessageBox.information(
+                self, "Customer profile", "No customer profile is linked to this order."
+            )
+            return
+        CustomerProfileDialog(profile, self).exec()
 
     def place_order(self):
         product = self.product.currentData()

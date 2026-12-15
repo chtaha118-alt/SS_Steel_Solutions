@@ -2,6 +2,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QLabel, QLineE
                                QDialog, QMessageBox, QApplication)
 from PySide6.QtCore import Signal, Qt
 from core import auth
+from ui.theme import PORTAL_STYLESHEET
 
 
 class SignupDialog(QDialog):
@@ -19,6 +20,10 @@ class SignupDialog(QDialog):
         self.verify_button = QPushButton("Verify email code")
         self.verify_button.clicked.connect(self.verify_email)
         form = QFormLayout()
+        form.setContentsMargins(20, 20, 20, 12)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         form.addRow("Full name *", self.name)
         form.addRow("Phone *", self.phone)
         form.addRow("Email *", self.email)
@@ -26,6 +31,8 @@ class SignupDialog(QDialog):
         self.signup_button = QPushButton("Create account")
         self.signup_button.clicked.connect(self.submit)
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 8, 20, 20)
+        lay.setSpacing(10)
         lay.addLayout(form)
         lay.addWidget(self.signup_button)
         lay.addWidget(self.otp_status)
@@ -93,6 +100,10 @@ class PasswordResetDialog(QDialog):
         self.status.setWordWrap(True)
 
         form = QFormLayout()
+        form.setContentsMargins(20, 20, 20, 12)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         form.addRow("Email", self.email)
         form.addRow("Reset code", self.code)
         form.addRow("New password", self.new_password)
@@ -106,6 +117,8 @@ class PasswordResetDialog(QDialog):
         self.resend_button.clicked.connect(self.send_code)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(10)
         layout.addLayout(form)
         layout.addWidget(self.status)
         layout.addWidget(self.send_button)
@@ -134,7 +147,7 @@ class PasswordResetDialog(QDialog):
         self.resend_button.show()
         self.reset_button.show()
         self.status.setText(
-            "If an account exists for this email, a password reset code has been sent."
+            "If this email is eligible for password reset, a reset code has been sent."
         )
 
     def reset_password(self):
@@ -164,6 +177,7 @@ class LoginWindow(QWidget):
         super().__init__()
         self.setWindowTitle("SS STEEL SOLUTIONS - Login")
         self.setFixedWidth(380)
+        self.setStyleSheet(PORTAL_STYLESHEET)
 
         title = QLabel("SS STEEL SOLUTIONS")
         title.setAlignment(Qt.AlignCenter)
@@ -189,6 +203,8 @@ class LoginWindow(QWidget):
         self.signup_btn.clicked.connect(lambda: SignupDialog(self).exec())
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(24, 24, 24, 24)
+        lay.setSpacing(12)
         lay.addWidget(title)
         lay.addWidget(sub)
         for w in (

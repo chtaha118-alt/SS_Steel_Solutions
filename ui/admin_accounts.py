@@ -2,7 +2,7 @@ from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
                                QLineEdit, QPushButton, QDateEdit, QTableWidget,
                                QTableWidgetItem, QHeaderView, QAbstractItemView, QMessageBox)
-from core import auth, orders
+from core import orders
 
 
 def _date_field(value=None, maximum=None):
@@ -35,6 +35,10 @@ class AdminApplicationTab(QWidget):
         self.status = QLabel(initial_status)
 
         form = QFormLayout()
+        form.setContentsMargins(16, 16, 16, 16)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         form.addRow("Verified account email", self.email)
         form.addRow("CNIC number", self.cnic)
         form.addRow("CNIC date of birth", self.dob)
@@ -43,6 +47,8 @@ class AdminApplicationTab(QWidget):
         self.submit_button = QPushButton("Submit admin application")
         self.submit_button.clicked.connect(self.submit_application)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
         layout.addLayout(form)
         layout.addWidget(self.submit_button)
         layout.addWidget(self.status)
@@ -93,9 +99,12 @@ class AdminApplicationsTab(QWidget):
         )
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         controls = QHBoxLayout()
+        controls.setSpacing(8)
         controls.addStretch()
         refresh = QPushButton("Refresh")
         refresh.clicked.connect(self.refresh)
@@ -108,6 +117,8 @@ class AdminApplicationsTab(QWidget):
         controls.addWidget(reject)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
         layout.addLayout(controls)
         layout.addWidget(self.table)
         layout.addWidget(QLabel("Review the submitted CNIC details outside the app before approval."))
@@ -152,35 +163,23 @@ class AdminAccountTab(QWidget):
         self.dob = _date_field(QDate.currentDate().addYears(-30), QDate.currentDate())
         self.expiry = _date_field(QDate.currentDate().addYears(5))
         self.expiry.setMinimumDate(QDate.currentDate())
-        self.contact_value = QLineEdit(self.user.get("email") or "")
-        self.contact_otp = QLineEdit()
-        self.contact_otp.setPlaceholderText("OTP")
-        self.contact_status = QLabel("")
 
         self.load_identity()
         form = QFormLayout()
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(10)
+        form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         form.addRow("CNIC number", self.cnic)
         form.addRow("Date of birth", self.dob)
         form.addRow("Expiry date", self.expiry)
         save_identity = QPushButton("Save CNIC details")
         save_identity.clicked.connect(self.save_identity)
 
-        send_otp = QPushButton("Send OTP")
-        send_otp.clicked.connect(self.send_contact_otp)
-        verify_otp = QPushButton("Verify and update contact")
-        verify_otp.clicked.connect(self.verify_contact_otp)
-        contact_bar = QHBoxLayout()
-        contact_bar.addWidget(self.contact_value, 2)
-        contact_bar.addWidget(self.contact_otp)
-        contact_bar.addWidget(send_otp)
-        contact_bar.addWidget(verify_otp)
-
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(12)
         layout.addLayout(form)
         layout.addWidget(save_identity)
-        layout.addWidget(QLabel("Change email; a verification code will be sent to the new address."))
-        layout.addLayout(contact_bar)
-        layout.addWidget(self.contact_status)
         layout.addStretch()
 
     def load_identity(self):
@@ -207,24 +206,3 @@ class AdminAccountTab(QWidget):
             QMessageBox.warning(self, "Could not save CNIC details", str(e))
             return
         QMessageBox.information(self, "Admin account", "CNIC details updated.")
-
-    def send_contact_otp(self):
-        try:
-            auth.request_email_change(self.contact_value.text())
-        except auth.AuthError as e:
-            QMessageBox.warning(self, "Contact update", str(e))
-            return
-        self.contact_status.setText("OTP sent to the new email address.")
-
-    def verify_contact_otp(self):
-        try:
-            auth.verify_contact_change(
-                "email",
-                self.contact_value.text(),
-                self.contact_otp.text(),
-            )
-        except auth.AuthError as e:
-            QMessageBox.warning(self, "Contact update", str(e))
-            return
-        self.user["email"] = self.contact_value.text().strip()
-        self.contact_status.setText("Contact updated and verified.")

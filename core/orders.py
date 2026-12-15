@@ -58,6 +58,54 @@ def list_admin_orders():
     ])
 
 
+def get_customer_profile_for_user(user_id):
+    profile_rows = (
+        supabase.table("profiles").select("email,full_name,phone")
+        .eq("id", user_id).limit(1).execute().data
+    )
+    customer_rows = (
+        supabase.table("customers").select("id,user_id,name,phone,address")
+        .eq("user_id", user_id).order("id").limit(1).execute().data
+    )
+    return _customer_profile(
+        profile_rows[0] if profile_rows else {},
+        customer_rows[0] if customer_rows else {},
+    )
+
+
+def get_customer_profile_for_order(customer_id):
+    customer_rows = (
+        supabase.table("customers").select("id,user_id,name,phone,address")
+        .eq("id", int(customer_id)).limit(1).execute().data
+    )
+    if not customer_rows:
+        return None
+    customer = customer_rows[0]
+    profile_rows = (
+        supabase.table("profiles").select("email,full_name,phone")
+        .eq("id", customer["user_id"]).limit(1).execute().data
+        if customer.get("user_id") else []
+    )
+    return _customer_profile(profile_rows[0] if profile_rows else {}, customer)
+
+
+def _customer_profile(profile, customer):
+    return {
+        "email": profile.get("email") or "",
+        "full_name": profile.get("full_name") or customer.get("name") or "",
+        "phone": profile.get("phone") or customer.get("phone") or "",
+        "address": customer.get("address") or "",
+    }
+
+
+def save_customer_profile(full_name, address, phone):
+    return supabase.rpc("save_customer_profile", {
+        "p_full_name": (full_name or "").strip(),
+        "p_address": (address or "").strip(),
+        "p_phone": (phone or "").strip(),
+    }).execute()
+
+
 def _with_product_name(row, names):
     return {**row, "product_name": names.get(row["product_id"], "Unknown product")}
 
