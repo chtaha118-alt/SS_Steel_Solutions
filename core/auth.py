@@ -174,6 +174,18 @@ def verify_email_otp(email, code):
         raise AuthError(f"Invalid or expired code: {e}") from e
 
 
+def resend_email_otp(email, otp_type):
+    email = (email or "").strip().lower()
+    if not email or "@" not in email:
+        raise AuthError("Enter a valid email address.")
+    if otp_type not in ("signup", "email_change"):
+        raise AuthError("Unsupported verification code type.")
+    try:
+        supabase.auth.resend({"email": email, "type": otp_type})
+    except Exception as e:
+        raise AuthError(f"Could not resend verification code: {e}") from e
+
+
 def request_password_reset(email):
     email = (email or "").strip().lower()
     if not email or "@" not in email:
@@ -194,10 +206,19 @@ def request_password_reset(email):
             response_body = e.response.json()
         except ValueError:
             response_body = {}
-        detail = (
-            response_body.get("error")
-            if isinstance(response_body, dict) else None
-        )
+        if (
+            isinstance(response_body, dict)
+            and response_body.get("code") == "NOT_FOUND"
+        ):
+            detail = (
+                "The password reset service is not deployed. "
+                "Deploy the request-password-reset Supabase Edge Function."
+            )
+        else:
+            detail = (
+                response_body.get("error")
+                if isinstance(response_body, dict) else None
+            )
         if not isinstance(detail, str) or not detail.strip():
             detail = "Could not send password reset code."
         raise AuthError(detail) from e
@@ -277,22 +298,55 @@ def request_email_change(email):
         raise AuthError(f"Could not send email verification code: {e}") from e
 
 
-def verify_contact_change(contact_type, value, token):
-    value = (value or "").strip()
+def verify_contact_change(contact_type, verification_email, token, expected_email):
+    verification_email = (verification_email or "").strip().lower()
     token = (token or "").strip()
-    if not value or not token:
-        raise AuthError("Enter the contact detail and OTP.")
+    expected_email = (expected_email or "").strip().lower()
+    if not verification_email or not expected_email or not token:
+        raise AuthError("Enter the email address and OTP.")
     if contact_type != "email":
         raise AuthError("Unsupported contact type.")
     try:
-        supabase.auth.verify_otp({
-            "email": value.lower(),
+        response = supabase.auth.verify_otp({
+            "email": verification_email,
             "token": token,
             "type": "email_change",
         })
-        supabase.rpc("sync_verified_contact", {}).execute()
     except Exception as e:
         raise AuthError(f"Could not verify the new email: {e}") from e
+
+    verified_user = getattr(response, "user", None)
+    if verified_user is None or not getattr(verified_user, "id", None):
+        return False
+    verified_email = (getattr(verified_user, "email", None) or "").strip().lower()
+    if verified_email != expected_email:
+        return False
+
+    try:
+        supabase.rpc("sync_verified_contact", {}).execute()
+        profile_rows = (
+            supabase.table("profiles").select("email")
+            .eq("id", verified_user.id).limit(1).execute().data
+        )
+    except Exception as e:
+        raise AuthError(
+            "The email was verified in Authentication, but the customer profile "
+            "could not be synchronized. Apply "
+            "database/step13_sync_verified_email.sql in the Supabase SQL Editor. "
+            f"Details: {e}"
+        ) from e
+
+    profile_email = (
+        (profile_rows[0].get("email") or "").strip().lower()
+        if profile_rows else ""
+    )
+    if profile_email != verified_email:
+        raise AuthError(
+            "The email was verified in Authentication, but the customer profile "
+            "still has a different email. Apply "
+            "database/step13_sync_verified_email.sql in the Supabase SQL Editor."
+        )
+    return True
 
 
 def change_customer_password(current_password, new_password, confirm_password):

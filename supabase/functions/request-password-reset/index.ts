@@ -54,7 +54,9 @@ Deno.serve(async (request: Request) => {
   );
   if (roleError) {
     console.error("Password reset role lookup failed:", roleError.message);
-    return jsonResponse(500, { error: "Could not process the password reset request." });
+    return jsonResponse(500, {
+      error: "Customer password reset is not configured. Apply database/step9_customer_only_password_reset.sql in the Supabase SQL Editor.",
+    });
   }
 
   if (eligible === true) {

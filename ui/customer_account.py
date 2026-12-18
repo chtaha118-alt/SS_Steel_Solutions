@@ -16,9 +16,14 @@ class CustomerAccountTab(QWidget):
         self.new_email = QLineEdit()
         self.new_email.setPlaceholderText("New email address")
         self.email_code = QLineEdit()
-        self.email_code.setPlaceholderText("Email OTP")
+        self.email_code.setPlaceholderText("Code from new email")
+        self.current_email_code = QLineEdit()
+        self.current_email_code.setPlaceholderText("Code from current email")
         send_email_code = QPushButton("Send code")
         send_email_code.clicked.connect(self.send_email_code)
+        self.resend_email_code_button = QPushButton("Resend code")
+        self.resend_email_code_button.clicked.connect(self.resend_email_code)
+        self.resend_email_code_button.hide()
         verify_email_code = QPushButton("Verify email")
         verify_email_code.clicked.connect(self.verify_email_code)
 
@@ -28,11 +33,13 @@ class CustomerAccountTab(QWidget):
         email_form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         email_form.addRow("Current email", self.email)
         email_form.addRow("New email", self.new_email)
+        email_form.addRow("New email code", self.email_code)
+        email_form.addRow("Current email code (if requested)", self.current_email_code)
         email_controls = QHBoxLayout()
-        email_controls.addWidget(self.email_code)
         email_controls.addWidget(send_email_code)
+        email_controls.addWidget(self.resend_email_code_button)
         email_controls.addWidget(verify_email_code)
-        email_form.addRow("Verification", email_controls)
+        email_form.addRow("Actions", email_controls)
         email_group = QGroupBox("Change email")
         email_group.setLayout(email_form)
 
@@ -72,24 +79,73 @@ class CustomerAccountTab(QWidget):
         except auth.AuthError as error:
             QMessageBox.warning(self, "Change email", str(error))
             return
+        self.email_code.clear()
+        self.current_email_code.clear()
         QMessageBox.information(
             self, "Change email",
-            "A verification code has been requested. Check your new email address.",
+            "A verification code request was sent. Check both email inboxes. If a "
+            "code only arrives at the new address, enable Secure email change in "
+            "your hosted Supabase Auth settings.",
         )
+        self.resend_email_code_button.show()
 
-    def verify_email_code(self):
+    def resend_email_code(self):
         try:
-            auth.verify_contact_change(
-                "email", self.new_email.text(), self.email_code.text()
-            )
+            auth.resend_email_otp(self.new_email.text(), "email_change")
         except auth.AuthError as error:
             QMessageBox.warning(self, "Change email", str(error))
             return
-        updated_email = self.new_email.text().strip().lower()
+        QMessageBox.information(
+            self, "Change email",
+            "A new verification code request was sent. Check both email inboxes.",
+        )
+
+    def verify_email_code(self):
+        target_email = self.new_email.text().strip().lower()
+        if not target_email:
+            QMessageBox.warning(self, "Change email", "Enter your new email address.")
+            return
+
+        pending_confirmation = False
+        confirmations = (
+            (target_email, self.email_code),
+            (self.email.text().strip().lower(), self.current_email_code),
+        )
+        for verification_email, code_field in confirmations:
+            code = code_field.text().strip()
+            if not code:
+                continue
+            try:
+                complete = auth.verify_contact_change(
+                    "email", verification_email, code, target_email
+                )
+            except auth.AuthError as error:
+                QMessageBox.warning(self, "Change email", str(error))
+                return
+            if complete:
+                self._finish_email_change(target_email)
+                return
+            code_field.clear()
+            pending_confirmation = True
+
+        if pending_confirmation:
+            QMessageBox.information(
+                self, "Change email",
+                "The code was accepted, but Supabase still requires confirmation "
+                "from the other email address. Enter that address's code above.",
+            )
+            return
+        QMessageBox.warning(
+            self, "Change email", "Enter a verification code from either inbox."
+        )
+
+    def _finish_email_change(self, updated_email):
         self.user["email"] = updated_email
         self.email.setText(updated_email)
         self.new_email.clear()
         self.email_code.clear()
+        self.current_email_code.clear()
+        self.resend_email_code_button.hide()
         QMessageBox.information(self, "Change email", "Your email has been verified and updated.")
 
     def change_password(self):

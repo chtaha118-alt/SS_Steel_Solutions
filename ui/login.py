@@ -19,6 +19,8 @@ class SignupDialog(QDialog):
         self.otp_status = QLabel("")
         self.verify_button = QPushButton("Verify email code")
         self.verify_button.clicked.connect(self.verify_email)
+        self.resend_button = QPushButton("Resend verification code")
+        self.resend_button.clicked.connect(self.resend_code)
         form = QFormLayout()
         form.setContentsMargins(20, 20, 20, 12)
         form.setHorizontalSpacing(12)
@@ -38,9 +40,11 @@ class SignupDialog(QDialog):
         lay.addWidget(self.otp_status)
         lay.addWidget(self.otp)
         lay.addWidget(self.verify_button)
+        lay.addWidget(self.resend_button)
         self.otp_status.hide()
         self.otp.hide()
         self.verify_button.hide()
+        self.resend_button.hide()
 
     def submit(self):
         QApplication.setOverrideCursor(Qt.WaitCursor)
@@ -66,6 +70,20 @@ class SignupDialog(QDialog):
         self.otp_status.show()
         self.otp.show()
         self.verify_button.show()
+        self.resend_button.show()
+
+    def resend_code(self):
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            auth.resend_email_otp(self.email.text(), "signup")
+        except auth.AuthError as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Email verification", str(e))
+            return
+        QApplication.restoreOverrideCursor()
+        QMessageBox.information(
+            self, "Email verification", "A new verification code has been requested."
+        )
 
     def verify_email(self):
         QApplication.setOverrideCursor(Qt.WaitCursor)
@@ -113,7 +131,7 @@ class PasswordResetDialog(QDialog):
         self.send_button.clicked.connect(self.send_code)
         self.reset_button = QPushButton("Reset password")
         self.reset_button.clicked.connect(self.reset_password)
-        self.resend_button = QPushButton("Resend code")
+        self.resend_button = QPushButton("Resend reset code")
         self.resend_button.clicked.connect(self.send_code)
 
         layout = QVBoxLayout(self)
