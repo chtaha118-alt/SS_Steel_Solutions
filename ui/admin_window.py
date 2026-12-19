@@ -5,6 +5,8 @@ from ui.calculator_widget import CalculatorWidget
 from ui.orders_tab import OrdersTab
 from ui.payments_tab import PaymentsTab
 from ui.theme import PORTAL_STYLESHEET
+from ui.invoices_tab import InvoicesTab
+from ui.scrap_tab import ScrapTab
 
 
 class AdminWindow(QMainWindow):
@@ -33,6 +35,8 @@ class AdminWindow(QMainWindow):
         tabs.addTab(ProductsTab(can_edit=True), "Stock")
         tabs.addTab(OrdersTab(admin=True, can_delete=user["role"] == "admin"), "Orders")
         tabs.addTab(PaymentsTab(user), "Payments")
+        tabs.addTab(InvoicesTab(user), "Invoices")
+        tabs.addTab(ScrapTab(user), "Scrap")
         tabs.addTab(CalculatorWidget(), "Weight Calculator")
         # Next steps: Inward, Cutting, Ledger, Reports
 
