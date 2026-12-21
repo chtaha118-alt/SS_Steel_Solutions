@@ -1,4 +1,7 @@
-from PySide6.QtWidgets import QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QTabWidget
+from PySide6.QtWidgets import (
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QTabWidget, QFrame,
+)
 from PySide6.QtCore import Signal
 from ui.products_tab import ProductsTab
 from ui.calculator_widget import CalculatorWidget
@@ -15,21 +18,35 @@ class AdminWindow(QMainWindow):
     def __init__(self, user):
         super().__init__()
         self.setWindowTitle("SS STEEL SOLUTIONS - Admin Panel")
-        self.resize(1000, 700)
+        self.resize(1200, 780)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
         title = QLabel("SS STEEL SOLUTIONS")
-        title.setStyleSheet("font-size: 20px; font-weight: bold;")
+        title.setObjectName("brandTitle")
+        subtitle = QLabel("OPERATIONS CONTROL  /  STEEL MANAGEMENT")
+        subtitle.setObjectName("mutedText")
         who = QLabel(f"{user['full_name']}  ({user['role']})")
+        who.setObjectName("mutedText")
         out = QPushButton("Logout")
         out.clicked.connect(self.logout_requested.emit)
 
+        brand = QVBoxLayout()
+        brand.setSpacing(2)
+        brand.addWidget(title)
+        brand.addWidget(subtitle)
         header = QHBoxLayout()
-        header.setSpacing(12)
-        header.addWidget(title)
+        header.setContentsMargins(18, 12, 18, 12)
+        header.setSpacing(14)
+        header.addLayout(brand)
         header.addStretch()
+        status = QLabel("SYSTEM ONLINE")
+        status.setObjectName("statusText")
+        header.addWidget(status)
         header.addWidget(who)
         header.addWidget(out)
+        header_frame = QFrame()
+        header_frame.setObjectName("topBar")
+        header_frame.setLayout(header)
 
         tabs = QTabWidget()
         tabs.addTab(ProductsTab(can_edit=True), "Stock")
@@ -42,8 +59,8 @@ class AdminWindow(QMainWindow):
 
         root = QWidget()
         lay = QVBoxLayout(root)
-        lay.setContentsMargins(20, 16, 20, 20)
+        lay.setContentsMargins(22, 18, 22, 22)
         lay.setSpacing(14)
-        lay.addLayout(header)
+        lay.addWidget(header_frame)
         lay.addWidget(tabs)
         self.setCentralWidget(root)

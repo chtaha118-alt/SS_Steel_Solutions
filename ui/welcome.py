@@ -12,20 +12,27 @@ class WelcomeScreen(QWidget):
         self.setWindowModality(Qt.ApplicationModal)
         self.setStyleSheet(PORTAL_STYLESHEET + """
             QWidget#WelcomeScreen {
-                background-color: #f4f7fb;
-                border: 1px solid #dbe3eb;
+                background-color: #080f1c;
+                border: 1px solid #31d5f3;
                 border-radius: 12px;
             }
             QLabel#brand {
                 background: transparent;
-                color: #17324d;
+                color: #f3f8ff;
                 font-size: 28px;
                 font-weight: 700;
             }
             QLabel#message {
                 background: transparent;
-                color: #526579;
+                color: #91a7be;
                 font-size: 15px;
+            }
+            QLabel#status {
+                background: transparent;
+                color: #31d5f3;
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 2px;
             }
         """)
 
@@ -36,6 +43,9 @@ class WelcomeScreen(QWidget):
         message.setObjectName("message")
         message.setTextFormat(Qt.PlainText)
         message.setAlignment(Qt.AlignCenter)
+        status = QLabel("SECURE SESSION  /  READY")
+        status.setObjectName("status")
+        status.setAlignment(Qt.AlignCenter)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 32, 32, 32)
@@ -43,6 +53,8 @@ class WelcomeScreen(QWidget):
         layout.addStretch()
         layout.addWidget(brand)
         layout.addWidget(message)
+        layout.addSpacing(8)
+        layout.addWidget(status)
         layout.addStretch()
 
         screen = QApplication.primaryScreen()

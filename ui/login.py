@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QLabel, QLineEdit, QPushButton,
-                               QDialog, QMessageBox, QApplication)
+                               QDialog, QMessageBox, QApplication, QFrame)
 from PySide6.QtCore import Signal, Qt
 from core import auth
 from ui.theme import PORTAL_STYLESHEET
@@ -194,13 +194,17 @@ class LoginWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("SS STEEL SOLUTIONS - Login")
-        self.setFixedWidth(380)
+        self.setObjectName("LoginWindow")
+        self.setFixedWidth(420)
+        self.setMinimumHeight(460)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
         title = QLabel("SS STEEL SOLUTIONS")
+        title.setObjectName("brandTitle")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("font-size: 22px; font-weight: bold; padding: 10px;")
-        sub = QLabel("Iron & Steel Management System")
+        title.setStyleSheet("padding: 10px;")
+        sub = QLabel("STEEL OPERATIONS  /  SECURE ACCESS")
+        sub.setObjectName("mutedText")
         sub.setAlignment(Qt.AlignCenter)
 
         self.email = QLineEdit()
@@ -221,10 +225,14 @@ class LoginWindow(QWidget):
         self.signup_btn.clicked.connect(lambda: SignupDialog(self).exec())
 
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 24, 24, 24)
-        lay.setSpacing(12)
+        lay.setContentsMargins(28, 30, 28, 30)
+        lay.setSpacing(14)
         lay.addWidget(title)
         lay.addWidget(sub)
+        accent = QFrame()
+        accent.setObjectName("accentLine")
+        lay.addWidget(accent)
+        lay.addSpacing(8)
         for w in (
             self.email,
             self.password,

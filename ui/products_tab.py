@@ -3,7 +3,8 @@ import re
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
                                QHeaderView, QPushButton, QGroupBox, QFormLayout, QLineEdit,
                                QComboBox, QDoubleSpinBox, QSpinBox, QMessageBox, QAbstractItemView,
-                               QDialog, QDialogButtonBox)
+                               QLabel,
+                               QDialog, QDialogButtonBox, QStackedWidget, QScrollArea)
 from PySide6.QtCore import Qt
 from core import stock
 from core.product_dimensions import TYPES
@@ -114,28 +115,79 @@ class ProductsTab(QWidget):
         self.table.setHorizontalHeaderLabels([c[1] for c in COLUMNS])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.table.setMinimumHeight(220)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-
-        refresh = QPushButton("Refresh")
-        refresh.clicked.connect(self.refresh)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
+        self.pages = QStackedWidget()
+        layout.addWidget(self.pages)
+
+        stock_page = QWidget()
+        stock_layout = QVBoxLayout(stock_page)
+        stock_layout.setContentsMargins(0, 0, 0, 0)
+        stock_layout.setSpacing(12)
         bar = QHBoxLayout()
         bar.setSpacing(8)
         bar.addStretch()
         if can_edit:
+            add_product = QPushButton("Add product")
+            add_product.clicked.connect(self.show_add_page)
+            bar.addWidget(add_product)
             edit = QPushButton("Edit selected")
             edit.clicked.connect(self.edit_selected)
             bar.addWidget(edit)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.refresh)
         bar.addWidget(refresh)
-        layout.addLayout(bar)
-        layout.addWidget(self.table)
+        stock_layout.addLayout(bar)
+        stock_layout.addWidget(self.table, 1)
+        self.pages.addWidget(stock_page)
 
         if can_edit:
-            layout.addWidget(self.build_add_form())
+            self.add_form = self.build_add_form()
+            add_page = QWidget()
+            add_layout = QVBoxLayout(add_page)
+            add_layout.setContentsMargins(0, 0, 0, 0)
+            add_layout.setSpacing(12)
+
+            page_header = QHBoxLayout()
+            page_titles = QVBoxLayout()
+            page_titles.setSpacing(3)
+            page_title = QLabel("Add stock product")
+            page_title.setObjectName("sectionTitle")
+            page_description = QLabel("Enter the product details, dimensions, and opening stock.")
+            page_description.setObjectName("mutedText")
+            page_titles.addWidget(page_title)
+            page_titles.addWidget(page_description)
+            page_header.addLayout(page_titles)
+            page_header.addStretch()
+            back = QPushButton("Back to stock")
+            back.clicked.connect(self.show_stock_page)
+            page_header.addWidget(back)
+            add_layout.addLayout(page_header)
+
+            form_scroll = QScrollArea()
+            form_scroll.setWidgetResizable(True)
+            form_scroll.setFrameShape(QScrollArea.NoFrame)
+            form_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            form_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+            form_scroll.setWidget(self.add_form)
+            add_layout.addWidget(form_scroll, 1)
+            self.pages.addWidget(add_page)
         self.refresh()
+
+    def show_add_page(self):
+        self.pages.setCurrentIndex(1)
+
+    def show_stock_page(self):
+        self.pages.setCurrentIndex(0)
 
     def build_add_form(self):
         box = QGroupBox("Add product")
@@ -167,7 +219,13 @@ class ProductsTab(QWidget):
         self.build_add_dimension_fields(self.f_cat.currentText())
         add = QPushButton("Add product")
         add.clicked.connect(self.add_product)
-        form.addRow(add)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(self.show_stock_page)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(cancel)
+        actions.addWidget(add)
+        form.addRow(actions)
         return box
 
     def build_add_dimension_fields(self, category):
@@ -236,3 +294,4 @@ class ProductsTab(QWidget):
             field.setValue(0)
         self.f_grade.clear()
         self.refresh()
+        self.show_stock_page()

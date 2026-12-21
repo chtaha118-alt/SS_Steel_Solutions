@@ -17,33 +17,40 @@ class CustomerWindow(QMainWindow):
     def __init__(self, user):
         super().__init__()
         self.setWindowTitle("SS STEEL SOLUTIONS - Customer Portal")
-        self.resize(1100, 720)
+        self.resize(1200, 780)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
         title = QLabel("SS STEEL SOLUTIONS")
-        title.setStyleSheet("font-size: 20px; font-weight: bold; color: #17324d;")
+        title.setObjectName("brandTitle")
         subtitle = QLabel("Customer portal")
-        subtitle.setStyleSheet("color: #6b7785;")
+        subtitle.setObjectName("mutedText")
         who = QLabel(user["full_name"])
-        who.setStyleSheet("font-weight: 600; color: #334155;")
+        who.setObjectName("mutedText")
         out = QPushButton("Logout")
         out.clicked.connect(self.logout_requested.emit)
 
-        header = QHBoxLayout()
-        header.setSpacing(12)
         title_block = QVBoxLayout()
         title_block.setSpacing(2)
         title_block.addWidget(title)
         title_block.addWidget(subtitle)
+        header = QHBoxLayout()
+        header.setContentsMargins(18, 12, 18, 12)
+        header.setSpacing(12)
         header.addLayout(title_block)
         header.addStretch()
+        status = QLabel("CUSTOMER ACCESS")
+        status.setObjectName("statusText")
+        header.addWidget(status)
         header.addWidget(who)
         header.addWidget(out)
+        header_frame = QFrame()
+        header_frame.setObjectName("topBar")
+        header_frame.setLayout(header)
 
         self.page_title = QLabel()
-        self.page_title.setStyleSheet("font-size: 22px; font-weight: bold; color: #17324d;")
+        self.page_title.setObjectName("sectionTitle")
         self.page_description = QLabel()
-        self.page_description.setStyleSheet("color: #6b7785;")
+        self.page_description.setObjectName("mutedText")
 
         pages = QStackedWidget()
         profile_page = CustomerProfileTab(user)
@@ -78,23 +85,24 @@ class CustomerWindow(QMainWindow):
         navigation = QVBoxLayout()
         navigation.setSpacing(8)
         nav_heading = QLabel("CUSTOMER MENU")
-        nav_heading.setStyleSheet(
-            "font-size: 11px; font-weight: bold; color: #8290a0; padding: 8px;"
-        )
+        nav_heading.setObjectName("mutedText")
+        nav_heading.setStyleSheet("font-size: 10px; font-weight: bold; padding: 8px;")
         navigation.addWidget(nav_heading)
         button_group = QButtonGroup(self)
         button_group.setExclusive(True)
         self.navigation_buttons = []
         for index, (name, description, page) in enumerate(page_details):
             button = QPushButton(name)
+            button.setObjectName("navigationButton")
             button.setCheckable(True)
             button.setMinimumHeight(44)
             button.setStyleSheet(
-                "QPushButton { text-align: left; padding: 0 14px; border: 0; "
-                "border-radius: 6px; color: #334155; background: transparent; }"
-                "QPushButton:hover { background: #eaf0f6; }"
-                "QPushButton:checked { color: #ffffff; background: #24577a; "
-                "font-weight: bold; }"
+                "QPushButton { text-align: left; padding: 0 14px; border: 1px solid transparent; "
+                "border-radius: 7px; color: #91a7be; background: transparent; }"
+                "QPushButton:hover { color: #e4edf7; background: #132239; "
+                "border-color: #253750; }"
+                "QPushButton:checked { color: #91eaff; background: #132239; "
+                "border: 1px solid #21617a; font-weight: bold; }"
             )
             button_group.addButton(button, index)
             button.clicked.connect(
@@ -110,7 +118,11 @@ class CustomerWindow(QMainWindow):
 
         sidebar = QWidget()
         sidebar.setFixedWidth(205)
-        sidebar.setStyleSheet("background: #f3f6f9;")
+        sidebar.setObjectName("sidebar")
+        sidebar.setStyleSheet(
+            "QWidget#sidebar { background: #0c1625; border: 1px solid #253750; "
+            "border-radius: 10px; }"
+        )
         sidebar.setLayout(navigation)
 
         content = QVBoxLayout()
@@ -125,7 +137,7 @@ class CustomerWindow(QMainWindow):
         content_widget.setLayout(content)
         sidebar_line = QFrame()
         sidebar_line.setFrameShape(QFrame.VLine)
-        sidebar_line.setStyleSheet("color: #e1e7ed;")
+        sidebar_line.setStyleSheet("color: #253750;")
 
         body = QHBoxLayout()
         body.setSpacing(0)
@@ -135,9 +147,9 @@ class CustomerWindow(QMainWindow):
 
         root = QWidget()
         lay = QVBoxLayout(root)
-        lay.setContentsMargins(20, 14, 20, 20)
+        lay.setContentsMargins(22, 18, 22, 22)
         lay.setSpacing(14)
-        lay.addLayout(header)
+        lay.addWidget(header_frame)
         lay.addLayout(body, 1)
         self.setCentralWidget(root)
         self.navigation_buttons[0].click()
