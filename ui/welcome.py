@@ -1,5 +1,6 @@
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget, QProgressBar
+from ui.animations import animate, fade_in
 from ui.theme import PORTAL_STYLESHEET
 
 
@@ -12,8 +13,8 @@ class WelcomeScreen(QWidget):
         self.setWindowModality(Qt.ApplicationModal)
         self.setStyleSheet(PORTAL_STYLESHEET + """
             QWidget#WelcomeScreen {
-                background-color: #080f1c;
-                border: 1px solid #31d5f3;
+                background-color: #14171b;
+                border: 1px solid #ff7a1a;
                 border-radius: 12px;
             }
             QLabel#brand {
@@ -29,7 +30,7 @@ class WelcomeScreen(QWidget):
             }
             QLabel#status {
                 background: transparent;
-                color: #31d5f3;
+                color: #ff7a1a;
                 font-size: 10px;
                 font-weight: 700;
                 letter-spacing: 2px;
@@ -55,7 +56,12 @@ class WelcomeScreen(QWidget):
         layout.addWidget(message)
         layout.addSpacing(8)
         layout.addWidget(status)
+        bar = QProgressBar(maximum=100, textVisible=False, fixedHeight=6)
+        bar.setStyleSheet("QProgressBar{background:#2c323a;border:0}QProgressBar::chunk{background:#ff7a1a}")
+        layout.addWidget(bar)
         layout.addStretch()
+        animate(self, 100, lambda v: bar.setValue(int(v)), 2300)
+        fade_in(brand)
 
         screen = QApplication.primaryScreen()
         if screen:
