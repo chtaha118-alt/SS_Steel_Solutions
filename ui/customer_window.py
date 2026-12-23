@@ -99,10 +99,10 @@ class CustomerWindow(QMainWindow):
             button.setStyleSheet(
                 "QPushButton { text-align: left; padding: 0 14px; border: 1px solid transparent; "
                 "border-radius: 7px; color: #91a7be; background: transparent; }"
-                "QPushButton:hover { color: #e4edf7; background: #132239; "
-                "border-color: #253750; }"
-                "QPushButton:checked { color: #91eaff; background: #132239; "
-                "border: 1px solid #21617a; font-weight: bold; }"
+                "QPushButton:hover { color: #e4edf7; background: #22272e; "
+                "border-color: #2c323a; }"
+                "QPushButton:checked { color: #ff9a4d; background: #22272e; "
+                "border: 1px solid #3a414b; font-weight: bold; }"
             )
             button_group.addButton(button, index)
             button.clicked.connect(
@@ -120,7 +120,7 @@ class CustomerWindow(QMainWindow):
         sidebar.setFixedWidth(205)
         sidebar.setObjectName("sidebar")
         sidebar.setStyleSheet(
-            "QWidget#sidebar { background: #0c1625; border: 1px solid #253750; "
+            "QWidget#sidebar { background: #0c1625; border: 1px solid #2c323a; "
             "border-radius: 10px; }"
         )
         sidebar.setLayout(navigation)
@@ -137,7 +137,7 @@ class CustomerWindow(QMainWindow):
         content_widget.setLayout(content)
         sidebar_line = QFrame()
         sidebar_line.setFrameShape(QFrame.VLine)
-        sidebar_line.setStyleSheet("color: #253750;")
+        sidebar_line.setStyleSheet("color: #2c323a;")
 
         body = QHBoxLayout()
         body.setSpacing(0)

@@ -32,7 +32,7 @@ class CalculatorWidget(QWidget):
         btn.clicked.connect(self.run)
         self.result = QLabel("")
         self.result.setWordWrap(True)
-        self.result.setStyleSheet("font-size: 15px; padding: 8px;")
+        self.result.setStyleSheet("font-size: 24px; font-weight: 700; color: #ff9a4d; background: #1c2025; border-radius: 10px; padding: 18px;")
 
         top = QFormLayout()
         top.setHorizontalSpacing(12)
