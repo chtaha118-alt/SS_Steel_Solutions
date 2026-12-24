@@ -4,6 +4,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from core.supabase_client import supabase
 
 
 def build_invoice_pdf(invoice, path):
@@ -13,7 +14,7 @@ def build_invoice_pdf(invoice, path):
     doc = SimpleDocTemplate(path, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm,
                             topMargin=16 * mm, bottomMargin=16 * mm)
     story = [
-        Paragraph("<b>SS STEEL SOLUTIONS</b>", styles["Title"]),
+        Paragraph("<b>STEEL SOLUTIONS</b>", styles["Title"]),
         Paragraph(f"Invoice # {invoice['id']} &nbsp;&nbsp; Date: "
                   f"{str(invoice.get('created_at', ''))[:10]}", styles["Normal"]),
         Spacer(1, 6),
@@ -55,5 +56,14 @@ def build_invoice_pdf(invoice, path):
         ("LINEABOVE", (4, last - 2), (-1, last - 2), 0.6, colors.black),
     ]))
     story.append(table)
+    payments = (supabase.table("payments").select("amount,status")
+                .eq("invoice_id", invoice["id"]).execute().data or [])
+    if payments:
+        paid = sum(float(x["amount"]) for x in payments if x["status"] == "confirmed")
+        left = max(total - paid, 0)
+        state = "PAID IN FULL" if left < 0.01 else "PARTIALLY PAID" if paid else "UNPAID"
+        story += [Spacer(1, 10), Paragraph(
+            f"<b>Paid:</b> PKR {paid:,.2f}<br/><b>Remaining:</b> PKR {left:,.2f}<br/>"
+            f"<b>Status:</b> {state}", styles["Normal"])]
     story += [Spacer(1, 18), Paragraph("Thank you for your business.", styles["Italic"])]
     doc.build(story)

@@ -4,11 +4,27 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Signal
 from ui.products_tab import ProductsTab
-from ui.calculator_widget import CalculatorWidget
+from ui.extras import CalculatorLauncher, CargoTruck, MaterialAdvisor
+from PySide6.QtWidgets import QScrollArea, QLineEdit
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
 from ui.theme import PORTAL_STYLESHEET
+
+
+def scrollable(page):
+    """Scroll instead of squeezing the fields when the window is short."""
+    area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+    area.setWidget(page)
+    area.viewport().setStyleSheet("background:transparent")
+    page.setAutoFillBackground(False)
+    page.setMinimumHeight(page.sizeHint().height())
+    for field in page.findChildren(QLineEdit):
+        field.setMinimumHeight(34)
+    for button in page.findChildren(QPushButton):
+        button.setMinimumHeight(36)
+    page.setMinimumHeight(page.sizeHint().height())
+    return area
 
 
 class CustomerWindow(QMainWindow):
@@ -16,11 +32,11 @@ class CustomerWindow(QMainWindow):
 
     def __init__(self, user):
         super().__init__()
-        self.setWindowTitle("SS STEEL SOLUTIONS - Customer Portal")
+        self.setWindowTitle("STEEL SOLUTIONS - Customer Portal")
         self.resize(1200, 780)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
-        title = QLabel("SS STEEL SOLUTIONS")
+        title = QLabel("STEEL SOLUTIONS")
         title.setObjectName("brandTitle")
         subtitle = QLabel("Customer portal")
         subtitle.setObjectName("mutedText")
@@ -64,7 +80,7 @@ class CustomerWindow(QMainWindow):
             (
                 "Account & Security",
                 "Change your email and password.",
-                CustomerAccountTab(user),
+                scrollable(CustomerAccountTab(user)),
             ),
             (
                 "Catalog",
@@ -79,8 +95,10 @@ class CustomerWindow(QMainWindow):
             (
                 "Weight Calculator",
                 "Calculate steel weights before placing an order.",
-                CalculatorWidget(),
+                CalculatorLauncher(),
             ),
+            ("Truck Loading", "Load products and see them on the truck.", CargoTruck()),
+            ("Material Advisor", "Find the steel you need for your project.", MaterialAdvisor()),
         ]
         navigation = QVBoxLayout()
         navigation.setSpacing(8)
@@ -92,7 +110,7 @@ class CustomerWindow(QMainWindow):
         button_group.setExclusive(True)
         self.navigation_buttons = []
         for index, (name, description, page) in enumerate(page_details):
-            button = QPushButton(name)
+            button = QPushButton(name.replace("&", "&&"))
             button.setObjectName("navigationButton")
             button.setCheckable(True)
             button.setMinimumHeight(44)
