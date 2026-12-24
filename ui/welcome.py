@@ -1,68 +1,54 @@
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget, QProgressBar
-from ui.animations import animate, fade_in
-from ui.theme import PORTAL_STYLESHEET
+from pathlib import Path
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QPainter, QColor, QPixmap
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget
+
+BACKGROUND = Path(__file__).resolve().parent.parent / "assets" / "welcome_bg.jpg"
 
 
 class WelcomeScreen(QWidget):
+    accepted = Signal()
+
     def __init__(self, full_name):
-        super().__init__(None, Qt.SplashScreen | Qt.FramelessWindowHint)
-        self.setWindowTitle("SS STEEL SOLUTIONS")
-        self.setObjectName("WelcomeScreen")
-        self.setFixedSize(500, 220)
-        self.setWindowModality(Qt.ApplicationModal)
-        self.setStyleSheet(PORTAL_STYLESHEET + """
-            QWidget#WelcomeScreen {
-                background-color: #14171b;
-                border: 1px solid #ff7a1a;
-                border-radius: 12px;
-            }
-            QLabel#brand {
-                background: transparent;
-                color: #f3f8ff;
-                font-size: 28px;
-                font-weight: 700;
-            }
-            QLabel#message {
-                background: transparent;
-                color: #91a7be;
-                font-size: 15px;
-            }
-            QLabel#status {
-                background: transparent;
-                color: #ff7a1a;
-                font-size: 10px;
-                font-weight: 700;
-                letter-spacing: 2px;
-            }
-        """)
+        super().__init__(None, Qt.FramelessWindowHint)
+        self.setWindowTitle("STEEL SOLUTIONS")
+        self.background = QPixmap(str(BACKGROUND))
+        screen = QApplication.primaryScreen().availableGeometry()
+        width = min(1120, int(screen.width() * .9), int(screen.height() * .9 * 16 / 9))
+        self.setFixedSize(width, width * 9 // 16)
+        self.move(screen.center() - self.rect().center())
 
-        brand = QLabel("SS_STEEL_SOLUTIONS")
-        brand.setObjectName("brand")
-        brand.setAlignment(Qt.AlignCenter)
-        message = QLabel(f"Welcome, {full_name or 'there'}")
-        message.setObjectName("message")
-        message.setTextFormat(Qt.PlainText)
-        message.setAlignment(Qt.AlignCenter)
-        status = QLabel("SECURE SESSION  /  READY")
-        status.setObjectName("status")
-        status.setAlignment(Qt.AlignCenter)
+        def label(text, style):
+            item = QLabel(text, alignment=Qt.AlignCenter)
+            item.setTextFormat(Qt.PlainText)
+            item.setStyleSheet("background:transparent;" + style)
+            return item
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 32, 32, 32)
-        layout.setSpacing(12)
-        layout.addStretch()
-        layout.addWidget(brand)
-        layout.addWidget(message)
-        layout.addSpacing(8)
-        layout.addWidget(status)
-        bar = QProgressBar(maximum=100, textVisible=False, fixedHeight=6)
-        bar.setStyleSheet("QProgressBar{background:#2c323a;border:0}QProgressBar::chunk{background:#ff7a1a}")
-        layout.addWidget(bar)
-        layout.addStretch()
-        animate(self, 100, lambda v: bar.setValue(int(v)), 2300)
-        fade_in(brand)
+        lay = QVBoxLayout(self)
+        lay.addStretch()
+        brand = label("STEEL", "color:#e8edf2;font-size:58px;font-weight:900;font-style:italic")
+        lay.addWidget(brand)
+        lay.addWidget(label("SOLUTIONS", "color:#ff7a1a;font-size:58px;font-weight:900;font-style:italic"))
+        lay.addWidget(label("—  Build Stronger. Trade Smarter.  —", "color:#8ec9ee;font-size:18px"))
+        lay.addSpacing(18)
+        lay.addWidget(label("Welcome to Steel Solutions!",
+                            "color:white;font-size:34px;font-family:'Segoe Script';font-weight:700"))
+        lay.addWidget(label(full_name or "", "color:#c9d1da;font-size:16px"))
+        lay.addSpacing(16)
+        ok = QPushButton("OK  —  Get Started", cursor=Qt.PointingHandCursor)
+        ok.setStyleSheet("QPushButton{background:#ff7a1a;color:#0b0d0f;border:0;border-radius:22px;"
+                         "padding:12px 44px;font-size:16px;font-weight:bold}"
+                         "QPushButton:hover{background:#ff9a4d}")
+        ok.setDefault(True)
+        ok.setAutoDefault(True)
+        ok.clicked.connect(self.accepted.emit)
+        lay.addWidget(ok, 0, Qt.AlignCenter)
+        lay.addStretch()
 
-        screen = QApplication.primaryScreen()
-        if screen:
-            self.move(screen.availableGeometry().center() - self.rect().center())
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        pix = self.background.scaled(self.size(), Qt.KeepAspectRatioByExpanding,
+                                     Qt.SmoothTransformation)
+        p.drawPixmap((self.width() - pix.width()) // 2, (self.height() - pix.height()) // 2, pix)
+        p.fillRect(self.rect(), QColor(8, 12, 18, 150))

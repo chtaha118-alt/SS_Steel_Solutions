@@ -1,10 +1,11 @@
+from ui.extras import CargoTruck
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTabWidget, QFrame, QListWidget,
 )
 from PySide6.QtCore import Signal
 from ui.products_tab import ProductsTab
-from ui.calculator_widget import CalculatorWidget
+from ui.extras import CalculatorLauncher
 from ui.orders_tab import OrdersTab
 from ui.payments_tab import PaymentsTab
 from ui.theme import PORTAL_STYLESHEET
@@ -21,11 +22,11 @@ class AdminWindow(QMainWindow):
 
     def __init__(self, user):
         super().__init__()
-        self.setWindowTitle("SS STEEL SOLUTIONS - Admin Panel")
+        self.setWindowTitle("STEEL SOLUTIONS - Admin Panel")
         self.resize(1200, 780)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
-        title = QLabel("SS STEEL SOLUTIONS")
+        title = QLabel("STEEL SOLUTIONS")
         title.setObjectName("brandTitle")
         subtitle = QLabel("OPERATIONS CONTROL  /  STEEL MANAGEMENT")
         subtitle.setObjectName("mutedText")
@@ -59,8 +60,8 @@ class AdminWindow(QMainWindow):
         tabs.addTab(PaymentsTab(user), "Payments")
         tabs.addTab(InvoicesTab(user), "Invoices")
         tabs.addTab(ScrapTab(user), "Scrap")
-        tabs.addTab(CalculatorWidget(), "Weight Calculator")
-        tabs.addTab(TruckPlanner(), "Truck Planner")
+        tabs.addTab(CalculatorLauncher(), "Weight Calculator")
+        tabs.addTab(CargoTruck(), "Truck Planner")
         tabs.addTab(CuttingOptimizer(), "Cutting Optimizer")
         tabs.addTab(InwardTab(), "Inward")
         tabs.addTab(LedgerTab(), "Ledger")
