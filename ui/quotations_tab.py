@@ -1,8 +1,9 @@
 """Admin inbox for customer material queries and quotations."""
 from decimal import Decimal, ROUND_HALF_UP
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView, QDoubleSpinBox, QHBoxLayout, QLabel, QLineEdit,
+    QAbstractItemView, QDoubleSpinBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
     QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
@@ -26,6 +27,7 @@ class QuotationsTab(QWidget):
         self.request_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.request_table.setAlternatingRowColors(True)
         self.request_table.verticalHeader().setVisible(False)
+        self.request_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.request_table.itemSelectionChanged.connect(self.load_selected_query)
 
         self.request_details = QPlainTextEdit()
@@ -38,8 +40,17 @@ class QuotationsTab(QWidget):
         )
         self.line_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.line_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.line_table.verticalHeader().setVisible(False)
-        self.line_table.horizontalHeader().setStretchLastSection(True)
+        line_rows_header = self.line_table.verticalHeader()
+        line_rows_header.setVisible(False)
+        line_rows_header.setDefaultSectionSize(44)
+        line_rows_header.setMinimumSectionSize(44)
+        line_header = self.line_table.horizontalHeader()
+        line_header.setSectionResizeMode(QHeaderView.Interactive)
+        line_header.setMinimumSectionSize(90)
+        for column, width in enumerate((200, 140, 100, 170, 190, 110)):
+            self.line_table.setColumnWidth(column, width)
+        line_header.setStretchLastSection(False)
+        self.line_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
 
         self.notes = QPlainTextEdit()
         self.notes.setPlaceholderText("Optional quotation notes")
@@ -157,6 +168,8 @@ class QuotationsTab(QWidget):
         rate_box.setValue(float(rate))
         amount = QLabel("PKR 0.00")
         remove = QPushButton("Remove")
+        for widget in (material, quantity_box, unit_box, rate_box, amount, remove):
+            widget.setMinimumHeight(36)
 
         line = {
             "material": material,
