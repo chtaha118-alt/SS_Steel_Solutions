@@ -1,12 +1,14 @@
-"""Cargo truck, material advisor and pop-up weight calculator."""
-from PySide6.QtCore import Qt, QRectF, QVariantAnimation
-from PySide6.QtGui import QPainter, QColor
+"""Cargo truck, project quotation requests and pop-up weight calculator."""
+from PySide6.QtCore import Qt, QRectF, QUrl, QVariantAnimation
+from PySide6.QtGui import QDesktopServices, QPainter, QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-                               QComboBox, QDoubleSpinBox, QListWidget, QDialog, QFileDialog)
-from html import escape
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.platypus import Paragraph, SimpleDocTemplate
+                               QComboBox, QDoubleSpinBox, QListWidget, QDialog,
+                               QFileDialog, QAbstractItemView, QPlainTextEdit,
+                               QMessageBox, QTableWidgetItem)
+from core import quotations
 from core.stock import list_products
+from reports.quotation_pdf import build_quotation_pdf
+from ui.resizable_table import ResizableTableWidget
 from ui.steel_art import draw_steel, kind_of, tooltip
 from ui.calculator_widget import CalculatorWidget
 
@@ -139,70 +141,119 @@ class CargoTruck(QWidget):
         self.view.play(scrap=name)
 
 
-PROJECTS = {
-    "Main gate": "Pipe / square tube: frame\nSheet (16-18 gauge): cover\nFlat bar and rod: design, hinges",
-    "Boundary grill / window": "Square bar or rod: vertical bars\nFlat bar: horizontal strips\nAngle: outer frame",
-    "Shed / warehouse": "I-Beam: columns and rafters\nC-Channel: purlins\nSheet: roofing\nPlate: base plates\nAngle: bracing",
-    "House roof (RCC slab)": "Rebar: slab reinforcement\nBinding wire: tying",
-    "Steel stairs": "C-Channel: side stringers\nChequered plate: steps\nPipe: railing",
-    "Water tank": "Sheet / plate: body\nAngle: frame and stand",
-    "Truck body": "C-Channel: chassis frame\nPlate: floor\nSheet: side walls\nAngle: supports",
-    "Furniture / racks": "Square tube: frame\nAngle: shelf supports\nSheet: shelves",
-}
-
-
-KG_PER_SQFT = dict(zip(PROJECTS, (4, 3, 6, 1, 8, 5, 10, 3)))
-
-
-class MaterialAdvisor(QWidget):
-    def __init__(self):
+class MaterialQueryTab(QWidget):
+    def __init__(self, user):
         super().__init__()
-        self.choice = QComboBox()
-        self.choice.addItems(list(PROJECTS))
-        self.result = QLabel(wordWrap=True, styleSheet="font-size:16px;padding:12px")
-        self.choice.currentTextChanged.connect(self.show_materials)
-        lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("What are you making?"))
-        lay.addWidget(self.choice)
-        lay.addWidget(self.result)
-        self.w = QDoubleSpinBox(minimum=1, maximum=500, value=10, prefix="Width ", suffix=" ft")
-        self.h = QDoubleSpinBox(minimum=1, maximum=500, value=8, prefix="Height/Length ", suffix=" ft")
-        self.rate = QDoubleSpinBox(minimum=1, maximum=100000, value=280, prefix="Rate PKR ", suffix=" /kg")
-        self.quote = QLabel(styleSheet="font-size:16px;font-weight:bold;color:#ff9a4d", wordWrap=True)
-        row = QHBoxLayout()
-        for box in (self.w, self.h, self.rate):
-            row.addWidget(box)
-            box.valueChanged.connect(self.estimate)
-        lay.addLayout(row)
-        lay.addWidget(self.quote)
-        pdf = QPushButton("Save quotation PDF")
-        pdf.clicked.connect(self.save_pdf)
-        lay.addWidget(pdf)
-        lay.addStretch()
-        self.show_materials(self.choice.currentText())
-        self.estimate()
+        self.customer_name = user.get("full_name") or "Customer"
+        self.queries = []
 
-    def show_materials(self, name):
-        self.result.setText(PROJECTS[name] + "\n\nGeneral guide only: confirm sizes and "
-                            "thickness with an engineer or fabricator.")
-        if hasattr(self, "quote"):
-            self.estimate()
+        self.request_text = QPlainTextEdit()
+        self.request_text.setPlaceholderText(
+            "Describe your project, what you need, and any known dimensions or requirements."
+        )
+        self.request_text.setMaximumHeight(130)
+        send_button = QPushButton("Send query to admin")
+        send_button.clicked.connect(self.submit_query)
 
-    def estimate(self):
-        area = self.w.value() * self.h.value()
-        kg = area * KG_PER_SQFT[self.choice.currentText()]
-        self.quote.setText(f"Rough estimate: {area:g} sq ft, about {kg:,.0f} kg, "
-                           f"PKR {kg * self.rate.value():,.0f} (material only)")
+        self.query_table = ResizableTableWidget(0, 3)
+        self.query_table.setHorizontalHeaderLabels(["Your request", "Submitted", "Status"])
+        self.query_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.query_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.query_table.setAlternatingRowColors(True)
+        self.query_table.verticalHeader().setVisible(False)
+        self.query_table.itemSelectionChanged.connect(self.update_download_button)
 
-    def save_pdf(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Quotation", "quotation.pdf", "PDF (*.pdf)")
+        self.download_button = QPushButton("Download quotation PDF")
+        self.download_button.setEnabled(False)
+        self.download_button.clicked.connect(self.download_quotation)
+        refresh_button = QPushButton("Refresh")
+        refresh_button.clicked.connect(self.refresh)
+
+        actions = QHBoxLayout()
+        actions.addWidget(self.download_button)
+        actions.addStretch()
+        actions.addWidget(refresh_button)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("WHAT ARE YOU PLANNING TO MAKE?"))
+        layout.addWidget(self.request_text)
+        layout.addWidget(send_button)
+        layout.addWidget(QLabel("Your requests and quotations"))
+        layout.addWidget(self.query_table, 1)
+        layout.addLayout(actions)
+        self.refresh()
+
+    def submit_query(self):
+        text = self.request_text.toPlainText().strip()
+        if not text:
+            QMessageBox.information(
+                self, "Material query", "Describe what you are planning to make first."
+            )
+            return
+        try:
+            quotations.submit_query(text)
+        except Exception as e:
+            QMessageBox.warning(self, "Could not send query", str(e))
+            return
+        self.request_text.clear()
+        self.refresh()
+        QMessageBox.information(
+            self, "Query sent", "Your project request has been sent to the admin."
+        )
+
+    def refresh(self):
+        try:
+            self.queries = quotations.list_customer_queries()
+        except Exception as e:
+            QMessageBox.warning(self, "Could not load your queries", str(e))
+            return
+        self.query_table.setRowCount(len(self.queries))
+        for row_index, query in enumerate(self.queries):
+            status = (
+                "Quotation ready" if query.get("quotation")
+                else "Waiting for admin"
+            )
+            values = [
+                query["request_text"],
+                str(query.get("created_at") or "")[:10],
+                status,
+            ]
+            for column, value in enumerate(values):
+                self.query_table.setItem(
+                    row_index, column, QTableWidgetItem(str(value))
+                )
+        self.download_button.setEnabled(False)
+
+    def update_download_button(self):
+        selected = self.query_table.selectionModel().selectedRows()
+        has_quotation = (
+            bool(selected)
+            and self.queries[selected[0].row()].get("quotation") is not None
+        )
+        self.download_button.setEnabled(has_quotation)
+
+    def download_quotation(self):
+        selected = self.query_table.selectionModel().selectedRows()
+        if not selected:
+            return
+        query = self.queries[selected[0].row()]
+        quotation = query.get("quotation")
+        if not quotation:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save quotation", f"quotation_{quotation['id']}.pdf", "PDF (*.pdf)"
+        )
         if not path:
             return
-        styles = getSampleStyleSheet()
-        lines = ["STEEL SOLUTIONS - Quotation", self.choice.currentText(),
-                 *PROJECTS[self.choice.currentText()].split("\n"), self.quote.text()]
-        SimpleDocTemplate(path).build([Paragraph(escape(x), styles["Normal" if i else "Title"])
-                                       for i, x in enumerate(lines)])
+        try:
+            build_quotation_pdf(query, quotation, self.customer_name, path)
+        except Exception as e:
+            QMessageBox.warning(self, "Could not create quotation PDF", str(e))
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(path)):
+            QMessageBox.information(
+                self, "Quotation saved", "The PDF was saved, but could not be opened automatically."
+            )
 
 
 class CalculatorLauncher(QWidget):

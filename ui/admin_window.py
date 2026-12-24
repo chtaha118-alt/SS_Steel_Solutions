@@ -11,6 +11,7 @@ from ui.orders_tab import OrdersTab
 from ui.payments_tab import PaymentsTab
 from ui.theme import PORTAL_STYLESHEET
 from ui.invoices_tab import InvoicesTab
+from ui.quotations_tab import QuotationsTab
 from ui.scrap_tab import ScrapTab
 from ui.dashboard import Dashboard
 from ui.planners import TruckPlanner, CuttingOptimizer
@@ -60,6 +61,7 @@ class AdminWindow(QMainWindow):
         tabs.addTab(OrdersTab(admin=True, can_delete=user["role"] == "admin"), "Orders")
         tabs.addTab(PaymentsTab(user), "Payments")
         tabs.addTab(InvoicesTab(user), "Invoices")
+        tabs.addTab(QuotationsTab(), "Query / Quotation Maker")
         tabs.addTab(ScrapTab(user), "Scrap")
         from_feedback = Feedback(admin=True)
         from_feedback.refresh()

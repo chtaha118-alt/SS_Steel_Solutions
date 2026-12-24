@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Signal
 
 from ui.products_tab import ProductsTab
-from ui.extras import CalculatorLauncher, MaterialAdvisor
+from ui.extras import CalculatorLauncher, MaterialQueryTab
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
@@ -99,7 +99,11 @@ class CustomerWindow(QMainWindow):
                 OrderHistory(user["id"]),
             ),
             ("Feedback", "Send a complaint or suggestion.", Feedback()),
-            ("Material Advisor", "Find the steel you need for your project.", MaterialAdvisor()),
+            (
+                "Material Query",
+                "Describe your project and request an admin quotation.",
+                MaterialQueryTab(user),
+            ),
         ]
 
         # SIDEBAR NAVIGATION
@@ -266,7 +270,7 @@ class CustomerWindow(QMainWindow):
         if isinstance(page, QScrollArea):
             page = page.widget()
 
-        if isinstance(page, (Dashboard, OrderHistory, Feedback)):
+        if isinstance(page, (Dashboard, OrderHistory, Feedback, MaterialQueryTab)):
             page.refresh()
 
         if isinstance(page, CustomerProfileTab):
