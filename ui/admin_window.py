@@ -58,7 +58,8 @@ class AdminWindow(QMainWindow):
 
         tabs = QTabWidget()
         tabs.setMinimumWidth(760)
-        tabs.addTab(Dashboard(), "Dashboard")
+        dashboard = Dashboard(user)
+        tabs.addTab(dashboard, "Dashboard")
         tabs.addTab(ProductsTab(can_edit=True), "Stock")
         tabs.addTab(OrdersTab(admin=True, can_delete=user["role"] == "admin"), "Orders")
         tabs.addTab(PaymentsTab(user), "Payments")
@@ -81,6 +82,14 @@ class AdminWindow(QMainWindow):
                            "QListWidget::item:selected{background:#22272e;color:#ff9a4d}")
         menu.setCurrentRow(0)
         menu.currentRowChanged.connect(tabs.setCurrentIndex)
+        dashboard.navigate_requested.connect(
+            lambda target: menu.setCurrentRow(
+                next(
+                    (i for i in range(tabs.count()) if tabs.tabText(i) == target),
+                    menu.currentRow(),
+                )
+            )
+        )
         tab_area = QScrollArea()
         tab_area.setWidgetResizable(True)
         tab_area.setFrameShape(QFrame.NoFrame)
