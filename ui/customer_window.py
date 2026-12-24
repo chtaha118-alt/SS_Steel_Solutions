@@ -10,7 +10,7 @@ from ui.extras import CalculatorLauncher, MaterialAdvisor
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
-from ui.portal import Dashboard, Cart, Ledger, Feedback
+from ui.portal import Dashboard, Cart, OrderHistory, Feedback
 from ui.theme import PORTAL_STYLESHEET
 
 
@@ -93,7 +93,11 @@ class CustomerWindow(QMainWindow):
             ("My Orders", "Place orders, track their status, and manage payments.", OrdersTab(user_id=user["id"])),
             ("Weight Calculator", "Calculate steel weights before placing an order.", CalculatorLauncher()),
             ("Cart", "Load products onto the truck and place your order.", Cart()),
-            ("Ledger", "Payments and receipts.", Ledger(user["id"])),
+            (
+                "Order History",
+                "View completed, dispatched, fully paid orders and invoices.",
+                OrderHistory(user["id"]),
+            ),
             ("Feedback", "Send a complaint or suggestion.", Feedback()),
             ("Material Advisor", "Find the steel you need for your project.", MaterialAdvisor()),
         ]
@@ -262,7 +266,7 @@ class CustomerWindow(QMainWindow):
         if isinstance(page, QScrollArea):
             page = page.widget()
 
-        if isinstance(page, (Dashboard, Ledger, Feedback)):
+        if isinstance(page, (Dashboard, OrderHistory, Feedback)):
             page.refresh()
 
         if isinstance(page, CustomerProfileTab):

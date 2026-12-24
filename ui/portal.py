@@ -3,13 +3,14 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QPainter, QColor, QDesktopServices
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox,
-                               QDoubleSpinBox, QTableWidgetItem,
+                               QDoubleSpinBox, QTableWidgetItem, QFileDialog,
                                QMessageBox, QPlainTextEdit, QAbstractItemView)
-from core import orders, payments, stock
+from core import invoices, orders, stock
 from core.supabase_client import supabase
 from ui.extras import CargoTruck
 from ui.sounds import play
 from ui.resizable_table import ResizableTableWidget
+from reports.invoice_pdf import build_invoice_pdf
 
 STAGES = ["pending", "approved", "prepared", "delivered"]
 
@@ -223,40 +224,92 @@ class Cart(QWidget):
                                 + (f"\nStopped: {error}" if error else ""))
 
 
-class Ledger(QWidget):
+class OrderHistory(QWidget):
     def __init__(self, user_id):
         super().__init__()
-        self.user_id, self.pay = user_id, []
-        self.invoices = table(["Invoice", "Product", "Total", "Paid", "Remaining"])
-        self.history = table(["Invoice", "Stage", "Amount", "Status", "Receipt"])
-        self.history.cellDoubleClicked.connect(self.open_receipt)
+        self.user_id, self.rows = user_id, []
+        self.history = table([
+            "Order", "Invoice", "Product", "Quantity (kg)", "Invoice total (PKR)", "Order date",
+        ])
+        self.history.itemSelectionChanged.connect(self.update_invoice_button)
+        self.empty_message = QLabel(
+            "Completed, dispatched, fully paid orders will appear here."
+        )
+        self.empty_message.setWordWrap(True)
+        self.save_invoice_button = QPushButton("Save final invoice PDF")
+        self.save_invoice_button.setEnabled(False)
+        self.save_invoice_button.clicked.connect(self.save_invoice_pdf)
+        refresh_button = button("Refresh", self.refresh)
         lay = QVBoxLayout(self)
-        lay.addWidget(self.invoices)
-        lay.addWidget(QLabel("Payments (double-click a row to open its receipt)"))
         lay.addWidget(self.history)
-        lay.addWidget(button("Refresh", self.refresh))
+        lay.addWidget(self.empty_message)
+        actions = QHBoxLayout()
+        actions.addWidget(self.save_invoice_button)
+        actions.addStretch()
+        actions.addWidget(refresh_button)
+        lay.addLayout(actions)
+        self.refresh()
 
     def refresh(self):
         try:
-            rows = [o for o in orders.list_customer_orders(self.user_id) if o.get("invoice")]
-            ids = [o["invoice"]["id"] for o in rows]
-            self.pay = (supabase.table("payments").select("*").in_("invoice_id", ids)
-                        .execute().data) if ids else []
+            self.rows = [
+                order for order in orders.list_customer_orders(self.user_id)
+                if self.is_final_paid_order(order)
+            ]
         except Exception as e:
-            QMessageBox.warning(self, "Ledger", str(e))
+            QMessageBox.warning(self, "Order History", str(e))
             return
-        fill(self.invoices, [(o["invoice"]["id"], o.get("product_name", ""),
-                              *(f"{v:,.2f}" for v in amounts(o))) for o in rows])
-        fill(self.history, [(p["invoice_id"], p["payment_stage"], p["amount"], p["status"],
-                             "View" if p.get("receipt_path") else "-") for p in self.pay])
+        fill(self.history, [
+            (
+                order["id"],
+                order["invoice"]["id"],
+                order.get("product_name", ""),
+                f"{float(order['quantity_kg']):,.3f}",
+                f"{float(order['invoice']['total']):,.2f}",
+                str(order.get("created_at") or "")[:10],
+            )
+            for order in self.rows
+        ])
+        self.empty_message.setVisible(not self.rows)
+        self.save_invoice_button.setEnabled(False)
 
-    def open_receipt(self, row, _):
-        path = self.pay[row].get("receipt_path")
-        if path:
-            try:
-                QDesktopServices.openUrl(QUrl(payments.create_receipt_url(path)))
-            except Exception as e:
-                QMessageBox.warning(self, "Receipt", str(e))
+    @staticmethod
+    def is_final_paid_order(order):
+        if order.get("status") != "delivered":
+            return False
+        invoice = order.get("invoice")
+        if not invoice:
+            return False
+        total = round(float(invoice.get("total") or 0), 2)
+        paid = round(
+            float(invoice.get("advance_paid") or 0)
+            + float(invoice.get("balance_paid") or 0),
+            2,
+        )
+        return total > 0 and paid >= total
+
+    def update_invoice_button(self):
+        self.save_invoice_button.setEnabled(
+            bool(self.history.selectionModel().selectedRows())
+        )
+
+    def save_invoice_pdf(self):
+        selected = self.history.selectionModel().selectedRows()
+        if not selected:
+            return
+        order = self.rows[selected[0].row()]
+        invoice_id = order["invoice"]["id"]
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save final invoice", f"invoice_{invoice_id}.pdf", "PDF (*.pdf)"
+        )
+        if not path:
+            return
+        try:
+            build_invoice_pdf(invoices.get_invoice(invoice_id), path)
+        except Exception as e:
+            QMessageBox.warning(self, "Could not save final invoice", str(e))
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
 
 class Feedback(QWidget):
