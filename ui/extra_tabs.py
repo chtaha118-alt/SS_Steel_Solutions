@@ -1,17 +1,17 @@
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox,
-    QLineEdit, QSpinBox, QDoubleSpinBox, QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog, QMessageBox)
+    QLineEdit, QSpinBox, QDoubleSpinBox, QTableWidgetItem, QFileDialog, QMessageBox)
 from core import inward, ledger
 from core.stock import list_products
 from reports.excel_export import export
 from ui.animations import animate
+from ui.resizable_table import ResizableTableWidget
 
 def table(headers):
-    t = QTableWidget(0, len(headers))
+    t = ResizableTableWidget(0, len(headers))
     t.setHorizontalHeaderLabels(headers)
-    t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-    t.setEditTriggers(QTableWidget.NoEditTriggers)
+    t.setEditTriggers(ResizableTableWidget.NoEditTriggers)
     return t
 
 def fill(t, data):

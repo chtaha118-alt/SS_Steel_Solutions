@@ -2,7 +2,7 @@ from ui.portal import Feedback
 from ui.extras import CargoTruck
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QTabWidget, QFrame, QListWidget,
+    QTabWidget, QFrame, QListWidget, QScrollArea,
 )
 from PySide6.QtCore import Signal
 from ui.products_tab import ProductsTab
@@ -77,9 +77,13 @@ class AdminWindow(QMainWindow):
                            "QListWidget::item:selected{background:#22272e;color:#ff9a4d}")
         menu.setCurrentRow(0)
         menu.currentRowChanged.connect(tabs.setCurrentIndex)
+        tab_area = QScrollArea()
+        tab_area.setWidgetResizable(True)
+        tab_area.setFrameShape(QFrame.NoFrame)
+        tab_area.setWidget(tabs)
         body = QHBoxLayout()
         body.addWidget(menu)
-        body.addWidget(tabs, 1)
+        body.addWidget(tab_area, 1)
         tabs.currentChanged.connect(lambda i: fade_in(tabs.widget(i)))
 
         root = QWidget()

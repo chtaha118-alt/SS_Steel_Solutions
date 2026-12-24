@@ -1,13 +1,14 @@
 """Product / stock table. Admin gets an 'Add product' form, customers see read-only."""
 import re
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
-                               QHeaderView, QPushButton, QGroupBox, QFormLayout, QLineEdit,
+                               QPushButton, QGroupBox, QFormLayout, QLineEdit,
                                QComboBox, QDoubleSpinBox, QSpinBox, QMessageBox, QAbstractItemView,
                                QLabel,
                                QDialog, QDialogButtonBox, QStackedWidget, QScrollArea)
 from PySide6.QtCore import Qt
 from core import stock
 from core.product_dimensions import TYPES
+from ui.resizable_table import ResizableTableWidget
 
 COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_label", "Size"),
            ("grade", "Grade"), ("price_per_kg", "Price / kg"), ("stock_pieces", "Pieces"),
@@ -112,7 +113,7 @@ class ProductsTab(QWidget):
         super().__init__()
         self.can_edit = can_edit
         self.products = []
-        self.table = QTableWidget(0, len(COLUMNS))
+        self.table = ResizableTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels([c[1] for c in COLUMNS])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -122,7 +123,6 @@ class ProductsTab(QWidget):
         self.table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.table.setMinimumHeight(220)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)

@@ -1,9 +1,10 @@
 from PySide6.QtWidgets import (QAbstractItemView, QDoubleSpinBox, QFormLayout, QGroupBox,
-                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-                               QPushButton, QTabWidget, QTableWidget, QTableWidgetItem,
+                               QHBoxLayout, QLabel, QLineEdit, QMessageBox,
+                               QPushButton, QTabWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from core import scrap
+from ui.resizable_table import ResizableTableWidget
 
 
 def _spin(decimals=3, maximum=1_000_000_000):
@@ -14,13 +15,12 @@ def _spin(decimals=3, maximum=1_000_000_000):
 
 
 def _table(headers):
-    table = QTableWidget(0, len(headers))
+    table = ResizableTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
     table.setEditTriggers(QAbstractItemView.NoEditTriggers)
     table.setSelectionBehavior(QAbstractItemView.SelectRows)
     table.setAlternatingRowColors(True)
     table.verticalHeader().setVisible(False)
-    table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     return table
 
 

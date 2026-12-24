@@ -211,7 +211,11 @@ class CalculatorLauncher(QWidget):
         if not self.dialog:
             self.dialog = QDialog(self)
             self.dialog.setWindowTitle("STEEL SOLUTIONS - Weight Calculator")
-            self.dialog.resize(520, 520)
+            screen = self.screen().availableGeometry()
+            width = min(520, int(screen.width() * 0.92))
+            height = min(520, int(screen.height() * 0.9))
+            self.dialog.setMinimumSize(min(380, width), min(400, height))
+            self.dialog.resize(width, height)
             QVBoxLayout(self.dialog).addWidget(CalculatorWidget())
         self.dialog.show()
         self.dialog.raise_()

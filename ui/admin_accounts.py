@@ -1,8 +1,9 @@
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
                                QLineEdit, QPushButton, QDateEdit, QTableWidget,
-                               QTableWidgetItem, QHeaderView, QAbstractItemView, QMessageBox)
+                               QTableWidgetItem, QAbstractItemView, QMessageBox)
 from core import orders
+from ui.resizable_table import ResizableTableWidget
 
 
 def _date_field(value=None, maximum=None):
@@ -93,7 +94,7 @@ class AdminApplicationsTab(QWidget):
     def __init__(self):
         super().__init__()
         self.rows = []
-        self.table = QTableWidget(0, 6)
+        self.table = ResizableTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
             ["Email", "CNIC", "Date of birth", "Expiry", "Submitted", "User ID"]
         )
@@ -101,7 +102,6 @@ class AdminApplicationsTab(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         controls = QHBoxLayout()
         controls.setSpacing(8)
