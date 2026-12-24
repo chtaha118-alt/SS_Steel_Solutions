@@ -1,4 +1,4 @@
-"""Customer dashboard, tracking, cart, khata, feedback and notifications."""
+"""Customer dashboard, tracking, cart, ledger, feedback and notifications."""
 from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QPainter, QColor, QDesktopServices
 from PySide6.QtCore import QUrl
@@ -219,7 +219,7 @@ class Cart(QWidget):
                                 + (f"\nStopped: {error}" if error else ""))
 
 
-class Khata(QWidget):
+class Ledger(QWidget):
     def __init__(self, user_id):
         super().__init__()
         self.user_id, self.pay = user_id, []
@@ -239,7 +239,7 @@ class Khata(QWidget):
             self.pay = (supabase.table("payments").select("*").in_("invoice_id", ids)
                         .execute().data) if ids else []
         except Exception as e:
-            QMessageBox.warning(self, "Khata", str(e))
+            QMessageBox.warning(self, "Ledger", str(e))
             return
         fill(self.invoices, [(o["invoice"]["id"], o.get("product_name", ""),
                               *(f"{v:,.2f}" for v in amounts(o))) for o in rows])

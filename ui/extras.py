@@ -136,7 +136,7 @@ PROJECTS = {
     "Main gate": "Pipe / square tube: frame\nSheet (16-18 gauge): cover\nFlat bar and rod: design, hinges",
     "Boundary grill / window": "Square bar or rod: vertical bars\nFlat bar: horizontal strips\nAngle: outer frame",
     "Shed / warehouse": "I-Beam: columns and rafters\nC-Channel: purlins\nSheet: roofing\nPlate: base plates\nAngle: bracing",
-    "House roof (RCC slab)": "Rebar (sarya): slab reinforcement\nBinding wire: tying",
+    "House roof (RCC slab)": "Rebar: slab reinforcement\nBinding wire: tying",
     "Steel stairs": "C-Channel: side stringers\nChequered plate: steps\nPipe: railing",
     "Water tank": "Sheet / plate: body\nAngle: frame and stand",
     "Truck body": "C-Channel: chassis frame\nPlate: floor\nSheet: side walls\nAngle: supports",
@@ -155,7 +155,7 @@ class MaterialAdvisor(QWidget):
         self.result = QLabel(wordWrap=True, styleSheet="font-size:16px;padding:12px")
         self.choice.currentTextChanged.connect(self.show_materials)
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("Aap kya bana rahe hain? (What are you making?)"))
+        lay.addWidget(QLabel("What are you making?"))
         lay.addWidget(self.choice)
         lay.addWidget(self.result)
         self.w = QDoubleSpinBox(minimum=1, maximum=500, value=10, prefix="Width ", suffix=" ft")

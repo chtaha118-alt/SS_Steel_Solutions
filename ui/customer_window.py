@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QScrollArea, QLineEdit
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
-from ui.portal import Dashboard, Cart, Khata, Feedback
+from ui.portal import Dashboard, Cart, Ledger, Feedback
 from ui.theme import PORTAL_STYLESHEET
 
 
@@ -102,7 +102,7 @@ class CustomerWindow(QMainWindow):
             ),
             ("Truck Loading", "Load products and see them on the truck.", truck),
             ("Cart", "Order several products together.", Cart(truck)),
-            ("Khata", "Payments and receipts.", Khata(user["id"])),
+            ("Ledger", "Payments and receipts.", Ledger(user["id"])),
             ("Feedback", "Send a complaint or suggestion.", Feedback()),
             ("Material Advisor", "Find the steel you need for your project.", MaterialAdvisor()),
         ]
@@ -187,7 +187,7 @@ class CustomerWindow(QMainWindow):
         page = self.pages.widget(index)
         if isinstance(page, QScrollArea):
             page = page.widget()
-        if isinstance(page, (Dashboard, Khata, Feedback)):
+        if isinstance(page, (Dashboard, Ledger, Feedback)):
             page.refresh()
         if isinstance(page, CustomerProfileTab):
             page.load_profile()
