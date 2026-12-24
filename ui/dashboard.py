@@ -182,7 +182,6 @@ class Dashboard(QWidget):
 
         self.chart = QChart()
         self.chart.setBackgroundVisible(False)
-        self.chart.setTitleVisible(False)
         self.chart.setAnimationOptions(QChart.SeriesAnimations)
         self.chart.legend().setVisible(True)
         self.chart.legend().setLabelColor(QColor("#e8edf2"))
