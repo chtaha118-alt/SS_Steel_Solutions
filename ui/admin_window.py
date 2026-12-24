@@ -1,3 +1,4 @@
+from ui.portal import Feedback
 from ui.extras import CargoTruck
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
@@ -60,6 +61,9 @@ class AdminWindow(QMainWindow):
         tabs.addTab(PaymentsTab(user), "Payments")
         tabs.addTab(InvoicesTab(user), "Invoices")
         tabs.addTab(ScrapTab(user), "Scrap")
+        from_feedback = Feedback(admin=True)
+        from_feedback.refresh()
+        tabs.addTab(from_feedback, "Feedback")
         tabs.addTab(CalculatorLauncher(), "Weight Calculator")
         tabs.addTab(CargoTruck(), "Truck Planner")
         tabs.addTab(CuttingOptimizer(), "Cutting Optimizer")

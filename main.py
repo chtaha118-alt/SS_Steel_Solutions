@@ -2,17 +2,23 @@ import sys
 from PySide6.QtWidgets import QApplication
 from core import auth
 from ui.login import LoginWindow
+from ui.sounds import ClickSounds
 from ui.admin_window import AdminWindow
-from ui.welcome import WelcomeScreen
+
 from ui.customer_window import CustomerWindow
+from ui.welcome import WelcomeScreen
+
+
 class AppController:
     def __init__(self):
         self.main = None
         self.welcome = None
         self.login = LoginWindow()
         self.login.logged_in.connect(self.open_main)
+
     def start(self):
         self.login.show()
+
     def open_main(self, user):
         if user["role"] not in ("admin", "staff", "customer"):
             auth.logout()
@@ -31,20 +37,21 @@ class AppController:
             self.main = CustomerWindow(user)
         self.main.logout_requested.connect(self.on_logout)
         self.main.show()
-<<<<<<< HEAD
-=======
         if self.welcome:
             self.welcome.close()
             self.welcome = None
 
->>>>>>> a313e4e88ae7fe60897ba86a171c526b7d5bb807
     def on_logout(self):
         auth.logout()
         self.login.show()          # show login first so the app never has zero windows
         self.main.close()
         self.main = None
+
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    sounds = ClickSounds()
+    app.installEventFilter(sounds)
     controller = AppController()
     controller.start()
     sys.exit(app.exec())

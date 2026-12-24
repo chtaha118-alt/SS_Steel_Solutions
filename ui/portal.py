@@ -1,0 +1,294 @@
+"""Customer dashboard, tracking, cart, khata, feedback and notifications."""
+from PySide6.QtCore import Qt, QRectF, QTimer
+from PySide6.QtGui import QPainter, QColor, QDesktopServices
+from PySide6.QtCore import QUrl
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox,
+                               QDoubleSpinBox, QTableWidget, QTableWidgetItem, QHeaderView,
+                               QMessageBox, QPlainTextEdit, QAbstractItemView)
+from core import orders, payments, stock
+from core.supabase_client import supabase
+from ui.sounds import play
+
+STAGES = ["pending", "approved", "prepared", "delivered"]
+
+
+def table(headers):
+    t = QTableWidget(0, len(headers), minimumHeight=180)
+    t.setHorizontalHeaderLabels(headers)
+    t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+    t.setSelectionBehavior(QAbstractItemView.SelectRows)
+    t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+    return t
+
+
+def fill(t, rows):
+    t.setRowCount(len(rows))
+    for r, row in enumerate(rows):
+        for c, value in enumerate(row):
+            t.setItem(r, c, QTableWidgetItem(str(value)))
+
+
+def button(text, action):
+    b = QPushButton(text)
+    b.clicked.connect(action)
+    return b
+
+
+def amounts(order):
+    inv = order.get("invoice")
+    if not inv:
+        return 0.0, 0.0, 0.0
+    paid = inv["advance_paid"] + inv["balance_paid"]
+    return float(inv["total"]), paid, max(float(inv["total"]) - paid, 0)
+
+
+class Chart(QWidget):
+    """Orders by status."""
+    def __init__(self):
+        super().__init__(minimumHeight=150)
+        self.counts = {}
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        top = max(self.counts.values(), default=1) or 1
+        w = self.width() / len(STAGES)
+        for i, s in enumerate(STAGES):
+            n = self.counts.get(s, 0)
+            h = (self.height() - 40) * n / top
+            p.fillRect(QRectF(i * w + 20, self.height() - 20 - h, w - 40, h), QColor("#ff7a1a"))
+            p.setPen(QColor("#e4edf7"))
+            p.drawText(QRectF(i * w, self.height() - 18, w, 18), Qt.AlignCenter, f"{s.title()}: {n}")
+
+
+class Progress(QWidget):
+    """Status line with a truck on the current stage."""
+    def __init__(self):
+        super().__init__(minimumHeight=110)
+        self.stage = None
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        step = (self.width() - 120) / 3
+        current = STAGES.index(self.stage) if self.stage in STAGES else -1
+        for i, s in enumerate(STAGES):
+            x = 60 + i * step
+            colour = QColor("#ff7a1a" if i <= current else "#3a414b")
+            if i:
+                p.fillRect(QRectF(x - step, 67, step, 5), colour)
+            p.setPen(Qt.NoPen)
+            p.setBrush(colour)
+            p.drawEllipse(QRectF(x - 10, 60, 20, 20))
+            p.setPen(QColor("#e4edf7"))
+            p.drawText(QRectF(x - 55, 85, 110, 20), Qt.AlignCenter, s.title())
+        if current >= 0:
+            p.setFont(self.font())
+            x = 60 + current * step
+            p.fillRect(QRectF(x - 30, 20, 40, 22), QColor("#c9d1da"))
+            p.fillRect(QRectF(x + 12, 26, 18, 16), QColor("#8ec9ee"))
+            p.setBrush(QColor("#e4edf7"))
+            for dx in (-20, 20):
+                p.drawEllipse(QRectF(x + dx - 6, 38, 12, 12))
+
+
+class Dashboard(QWidget):
+    """Summary, chart, tracking and reorder."""
+    def __init__(self, user_id):
+        super().__init__()
+        self.user_id, self.rows, self.seen = user_id, [], None
+        self.summary = QLabel(styleSheet="font-size:18px;font-weight:bold;color:#ff9a4d", wordWrap=True)
+        self.chart, self.progress = Chart(), Progress()
+        self.table = table(["Order", "Product", "Kg", "Status", "Paid", "Remaining"])
+        self.table.itemSelectionChanged.connect(self.track)
+        row = QHBoxLayout()
+        row.addWidget(button("Refresh", self.refresh))
+        row.addWidget(button("Reorder selected", self.reorder))
+        row.addStretch()
+        lay = QVBoxLayout(self)
+        for w in (self.summary, self.chart, self.progress, self.table):
+            lay.addWidget(w)
+        lay.addLayout(row)
+        self.timer = QTimer(self, interval=30000)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start()
+        self.refresh()
+
+    def refresh(self):
+        try:
+            self.rows = orders.list_customer_orders(self.user_id)
+        except Exception as e:
+            self.summary.setText(f"Could not load orders: {e}")
+            return
+        money = [amounts(o) for o in self.rows]
+        waiting = sum(1 for m in money if m[2] > 0.009)
+        self.summary.setText(f"Total orders: {len(self.rows)}    |    Pending payments: {waiting}"
+                             f"    |    Remaining: PKR {sum(m[2] for m in money):,.0f}")
+        self.chart.counts = {s: sum(o["status"] == s for o in self.rows) for s in STAGES}
+        self.chart.update()
+        fill(self.table, [(o["id"], o.get("product_name", ""), o["quantity_kg"], o["status"],
+                           f"{m[1]:,.0f}", f"{m[2]:,.0f}") for o, m in zip(self.rows, money)])
+        self.progress.stage = self.rows[0]["status"] if self.rows else None
+        self.progress.update()
+        now = {o["id"]: (o["status"], amounts(o)[1]) for o in self.rows}
+        if self.seen is not None:
+            news = [f"Order {i}: {s}, paid PKR {paid:,.0f}" for i, (s, paid) in now.items()
+                    if i in self.seen and self.seen[i] != (s, paid)]
+            if news:
+                play("notify")
+                QMessageBox.information(self.window(), "Notification", "\n".join(news))
+        self.seen = now
+
+    def selected(self):
+        r = self.table.currentRow()
+        return self.rows[r] if 0 <= r < len(self.rows) else None
+
+    def track(self):
+        o = self.selected()
+        if o:
+            self.progress.stage = o["status"]
+            self.progress.update()
+
+    def reorder(self):
+        o = self.selected()
+        if not o or QMessageBox.question(
+                self, "Reorder", f"Order {o.get('product_name')} ({o['quantity_kg']} kg) again?"
+        ) != QMessageBox.Yes:
+            return
+        try:
+            orders.place_order(o["product_id"], o["quantity_kg"])
+        except Exception as e:
+            QMessageBox.warning(self, "Reorder", str(e))
+            return
+        self.refresh()
+
+
+class Cart(QWidget):
+    def __init__(self, truck):
+        super().__init__()
+        self.items, self.truck = [], truck
+        self.product = QComboBox()
+        try:
+            for x in stock.list_products():
+                self.product.addItem(x["name"], x)
+        except Exception:
+            pass
+        self.kg = QDoubleSpinBox(minimum=1, maximum=1_000_000, value=1000, suffix=" kg")
+        self.table = table(["Product", "Kg", "Amount (PKR)"])
+        self.total = QLabel("Total: PKR 0")
+        top, bottom = QHBoxLayout(), QHBoxLayout()
+        top.addWidget(self.product, 1)
+        top.addWidget(self.kg)
+        top.addWidget(button("Add to cart", self.add))
+        bottom.addWidget(button("Remove selected", self.remove))
+        bottom.addStretch()
+        bottom.addWidget(self.total)
+        bottom.addWidget(button("Place all orders", self.place))
+        lay = QVBoxLayout(self)
+        lay.addLayout(top)
+        lay.addWidget(self.table, 1)
+        lay.addLayout(bottom)
+
+    def add(self):
+        if self.product.currentData():
+            self.items.append((self.product.currentData(), self.kg.value()))
+            self.sync()
+
+    def remove(self):
+        if 0 <= self.table.currentRow() < len(self.items):
+            self.items.pop(self.table.currentRow())
+            self.sync()
+
+    def sync(self):
+        rows = [(x["name"], kg, round(kg * float(x["price_per_kg"]), 2)) for x, kg in self.items]
+        fill(self.table, rows)
+        self.total.setText(f"Total: PKR {sum(r[2] for r in rows):,.2f}")
+        self.truck.load_cart([(x["name"], kg / 1000) for x, kg in self.items])
+
+    def place(self):
+        placed, error = 0, None
+        for x, kg in list(self.items):
+            try:
+                orders.place_order(x["id"], kg)
+            except Exception as e:
+                error = e
+                break
+            self.items.pop(0)
+            placed += 1
+        self.sync()
+        QMessageBox.information(self, "Cart", f"{placed} order(s) placed."
+                                + (f"\nStopped: {error}" if error else ""))
+
+
+class Khata(QWidget):
+    def __init__(self, user_id):
+        super().__init__()
+        self.user_id, self.pay = user_id, []
+        self.invoices = table(["Invoice", "Product", "Total", "Paid", "Remaining"])
+        self.history = table(["Invoice", "Stage", "Amount", "Status", "Receipt"])
+        self.history.cellDoubleClicked.connect(self.open_receipt)
+        lay = QVBoxLayout(self)
+        lay.addWidget(self.invoices)
+        lay.addWidget(QLabel("Payments (double-click a row to open its receipt)"))
+        lay.addWidget(self.history)
+        lay.addWidget(button("Refresh", self.refresh))
+
+    def refresh(self):
+        try:
+            rows = [o for o in orders.list_customer_orders(self.user_id) if o.get("invoice")]
+            ids = [o["invoice"]["id"] for o in rows]
+            self.pay = (supabase.table("payments").select("*").in_("invoice_id", ids)
+                        .execute().data) if ids else []
+        except Exception as e:
+            QMessageBox.warning(self, "Khata", str(e))
+            return
+        fill(self.invoices, [(o["invoice"]["id"], o.get("product_name", ""),
+                              *(f"{v:,.2f}" for v in amounts(o))) for o in rows])
+        fill(self.history, [(p["invoice_id"], p["payment_stage"], p["amount"], p["status"],
+                             "View" if p.get("receipt_path") else "-") for p in self.pay])
+
+    def open_receipt(self, row, _):
+        path = self.pay[row].get("receipt_path")
+        if path:
+            try:
+                QDesktopServices.openUrl(QUrl(payments.create_receipt_url(path)))
+            except Exception as e:
+                QMessageBox.warning(self, "Receipt", str(e))
+
+
+class Feedback(QWidget):
+    """Customer sends messages; admin replies. Needs supabase/feedback.sql."""
+    def __init__(self, admin=False):
+        super().__init__()
+        self.admin, self.rows = admin, []
+        self.table = table(["Message", "Reply"])
+        self.text = QPlainTextEdit(maximumHeight=90)
+        self.text.setPlaceholderText("Reply to selected message" if admin else "Write your complaint or feedback")
+        lay = QVBoxLayout(self)
+        lay.addWidget(self.table)
+        lay.addWidget(self.text)
+        lay.addWidget(button("Send", self.send))
+        lay.addWidget(button("Refresh", self.refresh))
+
+    def refresh(self):
+        try:
+            self.rows = supabase.table("feedback").select("*").order("id", desc=True).execute().data
+        except Exception as e:
+            self.text.setPlaceholderText(f"Feedback is not set up (run supabase/feedback.sql): {e}")
+            return
+        fill(self.table, [(r["message"], r.get("reply") or "") for r in self.rows])
+
+    def send(self):
+        text, r = self.text.toPlainText().strip(), self.table.currentRow()
+        if not text or (self.admin and r < 0):
+            return
+        try:
+            query = supabase.table("feedback")
+            if self.admin:
+                query.update({"reply": text}).eq("id", self.rows[r]["id"]).execute()
+            else:
+                query.insert({"message": text}).execute()
+        except Exception as e:
+            QMessageBox.warning(self, "Feedback", str(e))
+            return
+        self.text.clear()
+        self.refresh()
