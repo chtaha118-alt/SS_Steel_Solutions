@@ -36,7 +36,7 @@ class AppController:
         else:
             self.main = CustomerWindow(user)
         self.main.logout_requested.connect(self.on_logout)
-        self.main.show()
+        self.main.showMaximized()
         if self.welcome:
             self.welcome.close()
             self.welcome = None

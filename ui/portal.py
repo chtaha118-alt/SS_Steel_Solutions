@@ -3,19 +3,20 @@ from PySide6.QtCore import Qt, QRectF, QTimer
 from PySide6.QtGui import QPainter, QColor, QDesktopServices
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox,
-                               QDoubleSpinBox, QTableWidget, QTableWidgetItem, QHeaderView,
+                               QDoubleSpinBox, QTableWidgetItem,
                                QMessageBox, QPlainTextEdit, QAbstractItemView)
 from core import orders, payments, stock
 from core.supabase_client import supabase
 from ui.sounds import play
+from ui.resizable_table import ResizableTableWidget
 
 STAGES = ["pending", "approved", "prepared", "delivered"]
 
 
 def table(headers):
-    t = QTableWidget(0, len(headers), minimumHeight=180)
+    t = ResizableTableWidget(0, len(headers))
+    t.setMinimumHeight(180)
     t.setHorizontalHeaderLabels(headers)
-    t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     t.setSelectionBehavior(QAbstractItemView.SelectRows)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers)
     return t

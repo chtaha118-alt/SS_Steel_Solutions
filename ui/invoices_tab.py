@@ -1,22 +1,22 @@
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
-                               QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox,
+                               QHBoxLayout, QInputDialog, QLabel, QMessageBox,
                                QPushButton, QSpinBox, QTabWidget, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from core import invoices
 from reports.invoice_pdf import build_invoice_pdf
+from ui.resizable_table import ResizableTableWidget
 
 
 def _table(headers):
-    table = QTableWidget(0, len(headers))
+    table = ResizableTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
     table.setEditTriggers(QAbstractItemView.NoEditTriggers)
     table.setSelectionBehavior(QAbstractItemView.SelectRows)
     table.setAlternatingRowColors(True)
     table.verticalHeader().setVisible(False)
-    table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     return table
 
 
@@ -77,8 +77,6 @@ class InvoicesTab(QWidget):
         remove = QPushButton("Remove selected item")
         remove.clicked.connect(self.remove_item)
 
-        self.discount = _spin(2)
-        self.discount.valueChanged.connect(self.update_totals)
         self.total_label = QLabel()
         self.total_label.setStyleSheet("font-size: 15px; font-weight: bold;")
         create = QPushButton("Create invoice")
@@ -86,8 +84,6 @@ class InvoicesTab(QWidget):
         row3 = QHBoxLayout()
         row3.addWidget(remove)
         row3.addStretch()
-        row3.addWidget(QLabel("Discount (PKR)"))
-        row3.addWidget(self.discount)
         row3.addWidget(self.total_label)
         row3.addWidget(create)
 
@@ -172,8 +168,7 @@ class InvoicesTab(QWidget):
         self.update_totals()
 
     def update_totals(self):
-        total = self.subtotal() - self.discount.value()
-        self.total_label.setText(f"Total: PKR {total:,.2f}")
+        self.total_label.setText(f"Total: PKR {self.subtotal():,.2f}")
 
     def create_invoice(self):
         if self.customer_box.currentIndex() < 0:
@@ -185,13 +180,11 @@ class InvoicesTab(QWidget):
         payload = [{"product_id": i["product_id"], "pieces": i["pieces"],
                     "weight_kg": i["weight_kg"], "rate": i["rate"]} for i in self.items]
         try:
-            invoice_id = invoices.create_invoice(
-                self.customer_box.currentData(), self.discount.value(), payload)
+            invoice_id = invoices.create_invoice(self.customer_box.currentData(), payload)
         except Exception as e:
             QMessageBox.warning(self, "Could not create invoice", str(e))
             return
         self.items = []
-        self.discount.setValue(0)
         self.render_items()
         self.load_lookups()      # stock changed
         self.refresh_list()
@@ -201,7 +194,7 @@ class InvoicesTab(QWidget):
     # ---------- all invoices ----------
     def _build_list_tab(self):
         page = QWidget()
-        self.list_table = _table(["Invoice #", "Customer", "Discount", "Total (PKR)", "Date"])
+        self.list_table = _table(["Invoice #", "Customer", "Total (PKR)", "Date"])
         refresh = QPushButton("Refresh")
         refresh.clicked.connect(self.refresh_list)
         pdf = QPushButton("Save PDF")
@@ -224,7 +217,7 @@ class InvoicesTab(QWidget):
         self.list_table.setRowCount(len(self.saved))
         for r, inv in enumerate(self.saved):
             values = [inv["id"], (inv.get("customers") or {}).get("name", ""),
-                      f"{float(inv['discount']):,.2f}", f"{float(inv['total']):,.2f}",
+                      f"{float(inv['total']):,.2f}",
                       str(inv.get("created_at") or "")[:16]]
             for c, v in enumerate(values):
                 self.list_table.setItem(r, c, QTableWidgetItem(str(v)))

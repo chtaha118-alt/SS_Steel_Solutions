@@ -1,10 +1,11 @@
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QAbstractItemView, QFormLayout, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QAbstractItemView, QFormLayout, QHBoxLayout,
                                QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget, QGroupBox)
 
 from core import payments
+from ui.resizable_table import ResizableTableWidget
 
 
 class PaymentsTab(QWidget):
@@ -13,7 +14,7 @@ class PaymentsTab(QWidget):
         self.user = user
         self.rows = []
 
-        self.table = QTableWidget(0, 7)
+        self.table = ResizableTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
             ["Payment", "Order", "Customer", "Stage", "Method", "Amount (PKR)", "Submitted"]
         )
@@ -21,7 +22,6 @@ class PaymentsTab(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         controls = QHBoxLayout()
         controls.setSpacing(8)

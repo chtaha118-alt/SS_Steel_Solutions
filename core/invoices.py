@@ -23,18 +23,18 @@ def list_products():
             .order("name").execute().data or [])
 
 
-def create_invoice(customer_id, discount, items):
+def create_invoice(customer_id, items):
     """items: list of dicts with product_id, pieces, weight_kg, rate."""
     return supabase.rpc("create_manual_invoice", {
         "p_customer_id": customer_id,
-        "p_discount": discount,
+        "p_discount": 0,
         "p_items": items,
     }).execute().data
 
 
 def list_invoices(limit=200):
     return (supabase.table("invoices")
-            .select("id,total,discount,created_at,customers(name)")
+            .select("id,total,created_at,customers(name)")
             .order("id", desc=True).limit(limit).execute().data or [])
 
 

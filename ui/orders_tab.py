@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
-                               QHeaderView, QPushButton, QMessageBox, QAbstractItemView,
+                               QPushButton, QMessageBox, QAbstractItemView,
                                QComboBox, QDoubleSpinBox, QLabel, QLineEdit, QFileDialog,
                                QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QFormLayout)
 from PySide6.QtCore import Qt
@@ -8,8 +8,18 @@ from PySide6.QtPrintSupport import QPrinter
 from html import escape
 from core import orders, payments, stock
 from ui.customer_profile import CustomerProfileDialog
+from ui.resizable_table import ResizableTableWidget
 
 from ui.steel_art import tooltip
+
+
+def payment_stage_for_order(status):
+    if status == "approved":
+        return "advance"
+    if status == "prepared":
+        return "balance"
+    return None
+
 
 class OrdersTab(QWidget):
     def __init__(self, user_id=None, admin=False, can_delete=False):
@@ -19,7 +29,7 @@ class OrdersTab(QWidget):
         self.can_delete = can_delete
         self.rows = []
 
-        self.table = QTableWidget(0, 9)
+        self.table = ResizableTableWidget(0, 9)
         headings = ["Order", "Customer", "Product", "Quantity (kg)", "Price / kg",
                     "Total", "Status", "Payment", "Created"]
         self.table.setHorizontalHeaderLabels(headings)
@@ -27,7 +37,6 @@ class OrdersTab(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
@@ -62,6 +71,7 @@ class OrdersTab(QWidget):
             self.payment_method = QComboBox()
             self.payment_method.addItem("Bank transfer", "bank_transfer")
             self.payment_method.addItem("Cash", "cash")
+            self.payment_method_label = QLabel("Method")
             self.transaction_reference = QLineEdit()
             self.transaction_reference.setPlaceholderText("Optional bank reference")
             self.receipt_button = QPushButton("Choose receipt (JPG, PNG, PDF)")
@@ -71,7 +81,7 @@ class OrdersTab(QWidget):
             self.invoice_button = QPushButton("Save invoice PDF")
             self.invoice_button.clicked.connect(self.save_invoice_pdf)
             payment_fields = QHBoxLayout()
-            payment_fields.addWidget(QLabel("Method"))
+            payment_fields.addWidget(self.payment_method_label)
             payment_fields.addWidget(self.payment_method)
             payment_fields.addWidget(self.transaction_reference, 1)
             payment_actions = QHBoxLayout()
@@ -181,7 +191,7 @@ class OrdersTab(QWidget):
         advance_due = float(invoice["advance_due"])
         advance_paid = invoice["advance_paid"]
         balance_paid = invoice["balance_paid"]
-        if advance_paid >= advance_due and balance_paid >= total - advance_due:
+        if advance_paid + balance_paid >= total - 0.01:
             return "Paid"
         if invoice["advance_pending"]:
             return "Advance awaiting confirmation"
@@ -347,14 +357,21 @@ class OrdersTab(QWidget):
         self.selected_receipt_path = None
         self.receipt_button.setText("Choose receipt (JPG, PNG, PDF)")
         is_bank = self.payment_method.currentData() == "bank_transfer"
-        self.receipt_button.setVisible(is_bank)
-        self.transaction_reference.setVisible(is_bank)
+        order = self.selected_order(silent=True)
+        can_pay = bool(
+            order and order.get("invoice")
+            and order["status"] in ("approved", "prepared")
+        )
+        self.payment_method_label.setVisible(can_pay)
+        self.payment_method.setVisible(can_pay)
+        self.receipt_button.setVisible(can_pay and is_bank)
+        self.transaction_reference.setVisible(can_pay and is_bank)
         self.update_customer_payment_controls()
 
     def customer_order_selection_changed(self):
         self.selected_receipt_path = None
         self.receipt_button.setText("Choose receipt (JPG, PNG, PDF)")
-        self.update_customer_payment_controls()
+        self.update_payment_method_ui()
 
     def choose_receipt(self):
         file_path, _ = QFileDialog.getOpenFileName(
@@ -371,6 +388,17 @@ class OrdersTab(QWidget):
             return
         order = self.selected_order(silent=True)
         self.invoice_button.setEnabled(bool(order and order.get("invoice")))
+        stage = payment_stage_for_order(order["status"]) if order else None
+        can_pay = bool(
+            order and order.get("invoice") and stage
+        )
+        self.payment_button.setVisible(can_pay)
+        if not can_pay:
+            self.payment_button.setEnabled(False)
+            self.payment_method_label.setVisible(False)
+            self.payment_method.setVisible(False)
+            self.receipt_button.setVisible(False)
+            self.transaction_reference.setVisible(False)
         if not order or not order.get("invoice"):
             if order and order["status"] == "approved":
                 self.payment_status.setText(
@@ -385,9 +413,6 @@ class OrdersTab(QWidget):
             return
 
         invoice = order["invoice"]
-        stage = "advance" if order["status"] == "approved" else (
-            "balance" if order["status"] in ("prepared", "delivered") else None
-        )
         if not stage:
             status_text = (
                 "Waiting for admin approval."
@@ -405,6 +430,11 @@ class OrdersTab(QWidget):
             elif order["status"] == "delivered":
                 status_text = (
                     f"Order delivered. Invoice #{invoice['id']} — "
+                    f"{self.payment_progress(invoice)}."
+                )
+            elif order["status"] == "completed":
+                status_text = (
+                    f"Order completed. Invoice #{invoice['id']} — "
                     f"{self.payment_progress(invoice)}."
                 )
             self.payment_status.setText(status_text)
@@ -473,9 +503,7 @@ class OrdersTab(QWidget):
         order = self.selected_order()
         if not order or not order.get("invoice"):
             return
-        stage = "advance" if order["status"] == "approved" else (
-            "balance" if order["status"] in ("prepared", "delivered") else None
-        )
+        stage = payment_stage_for_order(order["status"])
         if not stage:
             return
         method = self.payment_method.currentData()
@@ -531,7 +559,6 @@ class OrdersTab(QWidget):
         paid = invoice["advance_paid"] + invoice["balance_paid"]
         left = max(total - paid, 0)
         state = "PAID IN FULL" if left < 0.01 else "PARTIALLY PAID" if paid else "UNPAID"
-        advance = float(invoice["advance_due"])
         html = (
             "<html><body><h1>STEEL SOLUTIONS</h1>"
             f"<h2>Invoice #{int(invoice['id'])}</h2>"
@@ -542,7 +569,6 @@ class OrdersTab(QWidget):
             f"Rate: PKR {float(order['unit_price']):,.2f} / kg</p>"
             "<table width='100%' cellspacing='0' cellpadding='6' border='1'>"
             f"<tr><td>Invoice total</td><td>PKR {total:,.2f}</td></tr>"
-            f"<tr><td>50% advance</td><td>PKR {advance:,.2f}</td></tr>"
             f"<tr><td>Paid (confirmed)</td><td>PKR {paid:,.2f}</td></tr>"
             f"<tr><td>Remaining</td><td>PKR {left:,.2f}</td></tr>"
             f"<tr><td>Status</td><td><b>{state}</b></td></tr>"

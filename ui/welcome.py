@@ -15,8 +15,9 @@ class WelcomeScreen(QWidget):
         self.background = QPixmap(str(BACKGROUND))
         screen = QApplication.primaryScreen().availableGeometry()
         width = min(1120, int(screen.width() * .9), int(screen.height() * .9 * 16 / 9))
-        self.resize(width, width * 9 // 16)
-        self.setMinimumSize(720, 500)
+        height = width * 9 // 16
+        self.resize(width, height)
+        self.setMinimumSize(min(720, width), min(500, height))
         self.move(screen.center() - self.rect().center())
 
         def label(text, style):
