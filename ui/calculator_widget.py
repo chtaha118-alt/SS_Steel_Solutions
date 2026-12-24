@@ -1,6 +1,7 @@
 """Weight calculator tab, shared by Admin and Customer windows."""
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QComboBox,
-                               QDoubleSpinBox, QSpinBox, QLabel, QPushButton)
+                               QDoubleSpinBox, QSpinBox, QLabel, QPushButton,
+                               QHBoxLayout)
 from PySide6.QtCore import Qt
 from core.weight_calculator import calculate
 from core.product_dimensions import TYPES
@@ -13,18 +14,13 @@ class CalculatorWidget(QWidget):
         super().__init__()
         self.inputs = {}
         self.input_units = {}
-        self.current_unit = "mm"
+        self.unit_boxes = {}
+        self.current_units = {}
 
         self.type_box = QComboBox()
         for key, (label, _) in TYPES.items():
             self.type_box.addItem(label, key)
         self.type_box.currentIndexChanged.connect(self.build_fields)
-        self.unit_box = QComboBox()
-        self.unit_box.addItem("Millimetres (mm)", "mm")
-        self.unit_box.addItem("Inches (in)", "in")
-        self.unit_box.addItem("Feet (ft)", "ft")
-        self.unit_box.addItem("Metres (m)", "m")
-        self.unit_box.currentIndexChanged.connect(self.update_units)
 
         self.form = QFormLayout()
         self.form.setHorizontalSpacing(12)
@@ -49,7 +45,6 @@ class CalculatorWidget(QWidget):
         top.setVerticalSpacing(10)
         top.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         top.addRow("Steel type", self.type_box)
-        top.addRow("Dimension unit", self.unit_box)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
@@ -72,38 +67,58 @@ class CalculatorWidget(QWidget):
             self.form.removeRow(0)
         self.inputs = {}
         self.input_units = {}
+        self.unit_boxes = {}
+        self.current_units = {}
         key = self.type_box.currentData()
         for param, label, unit in TYPES[key][1]:
             box = QDoubleSpinBox()
             box.setRange(0, 1_000_000)
             box.setDecimals(6)
+            field = QWidget()
+            field_layout = QHBoxLayout(field)
+            field_layout.setContentsMargins(0, 0, 0, 0)
+            field_layout.addWidget(box)
             if unit in ("mm", "m"):
                 self.input_units[param] = unit
-                box.setSuffix(f" {self.current_unit}")
+                unit_box = QComboBox()
+                for unit_option in ("mm", "in", "ft", "m"):
+                    unit_box.addItem(unit_option, unit_option)
+                unit_box.setCurrentIndex(unit_box.findData(unit))
+                self.unit_boxes[param] = unit_box
+                self.current_units[param] = unit
+                unit_box.currentIndexChanged.connect(
+                    lambda _, field_param=param: self.update_unit(field_param)
+                )
+                field_layout.addWidget(unit_box)
             else:
                 box.setSuffix(f" {unit}")
             self.inputs[param] = box
-            self.form.addRow(label, box)
+            self.form.addRow(label, field)
         self.result.setText("")
 
-    def update_units(self):
-        new_unit = self.unit_box.currentData()
-        old_factor = UNIT_TO_METRES[self.current_unit]
-        new_factor = UNIT_TO_METRES[new_unit]
-        for param, box in self.inputs.items():
-            if param in self.input_units:
-                converted_value = box.value() * old_factor / new_factor
-                box.setMaximum(max(box.maximum(), converted_value))
-                box.setValue(converted_value)
-                box.setSuffix(f" {new_unit}")
-        self.current_unit = new_unit
+    def update_unit(self, param):
+        new_unit = self.unit_boxes[param].currentData()
+        old_unit = self.current_units[param]
+        converted_value = (
+            self.inputs[param].value()
+            * UNIT_TO_METRES[old_unit]
+            / UNIT_TO_METRES[new_unit]
+        )
+        self.inputs[param].setMaximum(
+            max(self.inputs[param].maximum(), converted_value)
+        )
+        self.inputs[param].setValue(converted_value)
+        self.current_units[param] = new_unit
 
     def run(self):
         key = self.type_box.currentData()
-        factor = UNIT_TO_METRES[self.current_unit]
         dims = {
-            param: box.value() * factor / UNIT_TO_METRES[self.input_units[param]]
-            if param in self.input_units else box.value()
+            param: (
+                box.value()
+                * UNIT_TO_METRES[self.current_units[param]]
+                / UNIT_TO_METRES[self.input_units[param]]
+                if param in self.input_units else box.value()
+            )
             for param, box in self.inputs.items()
         }
         try:
