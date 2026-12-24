@@ -559,11 +559,13 @@ class OrdersTab(QWidget):
         paid = invoice["advance_paid"] + invoice["balance_paid"]
         left = max(total - paid, 0)
         state = "PAID IN FULL" if left < 0.01 else "PARTIALLY PAID" if paid else "UNPAID"
+        customer_name = escape(str(order.get("customer_name") or "Valued Customer"))
         html = (
             "<html><body><h1>STEEL SOLUTIONS</h1>"
             f"<h2>Invoice #{int(invoice['id'])}</h2>"
+            f"<p>Dear {customer_name},</p>"
             f"<p>Order: {int(order['id'])}<br>Customer: "
-            f"{escape(str(order.get('customer_name') or ''))}<br>"
+            f"{customer_name}<br>"
             f"Product: {escape(str(order.get('product_name') or ''))}<br>"
             f"Quantity: {float(order['quantity_kg']):.3f} kg<br>"
             f"Rate: PKR {float(order['unit_price']):,.2f} / kg</p>"
