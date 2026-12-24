@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QScrollArea, QLineEdit
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
+from ui.portal import Dashboard, Cart, Khata, Feedback
 from ui.theme import PORTAL_STYLESHEET
 
 
@@ -71,7 +72,9 @@ class CustomerWindow(QMainWindow):
         pages = QStackedWidget()
         profile_page = CustomerProfileTab(user)
         profile_page.profile_saved.connect(who.setText)
+        truck = CargoTruck()
         page_details = [
+            ("Dashboard", "Orders, payments and tracking.", Dashboard(user["id"])),
             (
                 "Customer Profile",
                 "View and update your name and address.",
@@ -97,7 +100,10 @@ class CustomerWindow(QMainWindow):
                 "Calculate steel weights before placing an order.",
                 CalculatorLauncher(),
             ),
-            ("Truck Loading", "Load products and see them on the truck.", CargoTruck()),
+            ("Truck Loading", "Load products and see them on the truck.", truck),
+            ("Cart", "Order several products together.", Cart(truck)),
+            ("Khata", "Payments and receipts.", Khata(user["id"])),
+            ("Feedback", "Send a complaint or suggestion.", Feedback()),
             ("Material Advisor", "Find the steel you need for your project.", MaterialAdvisor()),
         ]
         navigation = QVBoxLayout()
@@ -113,7 +119,7 @@ class CustomerWindow(QMainWindow):
             button = QPushButton(name.replace("&", "&&"))
             button.setObjectName("navigationButton")
             button.setCheckable(True)
-            button.setMinimumHeight(44)
+            button.setMinimumHeight(36)
             button.setStyleSheet(
                 "QPushButton { text-align: left; padding: 0 14px; border: 1px solid transparent; "
                 "border-radius: 7px; color: #91a7be; background: transparent; }"
@@ -131,7 +137,7 @@ class CustomerWindow(QMainWindow):
             )
             navigation.addWidget(button)
             self.navigation_buttons.append(button)
-            pages.addWidget(page)
+            pages.addWidget(page if isinstance(page, (QScrollArea, CustomerProfileTab)) else scrollable(page))
         navigation.addStretch()
 
         sidebar = QWidget()
@@ -159,7 +165,11 @@ class CustomerWindow(QMainWindow):
 
         body = QHBoxLayout()
         body.setSpacing(0)
-        body.addWidget(sidebar)
+        menu = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+        menu.setWidget(sidebar)
+        menu.setFixedWidth(215)
+        menu.viewport().setStyleSheet("background:transparent")
+        body.addWidget(menu)
         body.addWidget(sidebar_line)
         body.addWidget(content_widget, 1)
 
@@ -175,6 +185,10 @@ class CustomerWindow(QMainWindow):
     def show_page(self, index, title, description):
         self.pages.setCurrentIndex(index)
         page = self.pages.widget(index)
+        if isinstance(page, QScrollArea):
+            page = page.widget()
+        if isinstance(page, (Dashboard, Khata, Feedback)):
+            page.refresh()
         if isinstance(page, CustomerProfileTab):
             page.load_profile()
         self.page_title.setText(title)

@@ -10,12 +10,13 @@ class WelcomeScreen(QWidget):
     accepted = Signal()
 
     def __init__(self, full_name):
-        super().__init__(None, Qt.FramelessWindowHint)
+        super().__init__(None, Qt.Window)
         self.setWindowTitle("STEEL SOLUTIONS")
         self.background = QPixmap(str(BACKGROUND))
         screen = QApplication.primaryScreen().availableGeometry()
         width = min(1120, int(screen.width() * .9), int(screen.height() * .9 * 16 / 9))
-        self.setFixedSize(width, width * 9 // 16)
+        self.resize(width, width * 9 // 16)
+        self.setMinimumSize(720, 500)
         self.move(screen.center() - self.rect().center())
 
         def label(text, style):

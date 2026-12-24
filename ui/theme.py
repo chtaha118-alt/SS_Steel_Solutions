@@ -69,7 +69,7 @@ QPushButton:disabled {
     background: #1c2025;
     border-color: #2c323a;
 }
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QPlainTextEdit {
     color: #e4edf7;
     background: #0f1114;
     border: 1px solid #353c45;
@@ -79,7 +79,7 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit {
     selection-background-color: #ff7a1a;
 }
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
-QDoubleSpinBox:focus, QDateEdit:focus {
+QDoubleSpinBox:focus, QDateEdit:focus, QPlainTextEdit:focus {
     border: 1px solid #ff7a1a;
 }
 QComboBox QAbstractItemView {

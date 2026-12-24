@@ -2,7 +2,10 @@
 from PySide6.QtCore import Qt, QRectF, QVariantAnimation
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-                               QComboBox, QDoubleSpinBox, QListWidget, QDialog)
+                               QComboBox, QDoubleSpinBox, QListWidget, QDialog, QFileDialog)
+from html import escape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate
 from core.stock import list_products
 from ui.steel_art import draw_steel, kind_of, tooltip
 from ui.calculator_widget import CalculatorWidget
@@ -105,6 +108,18 @@ class CargoTruck(QWidget):
         self.meter.setText(f"{self.total():.1f} t of 10 t")
         self.view.play()
 
+    def load_cart(self, items):
+        self.view.load, skipped = [], 0
+        self.items.clear()
+        for name, t in items:
+            if len(self.view.load) < 10 and self.total() + t <= 10.000001:
+                self.view.load.append((name, t))
+                self.items.addItem(f"{name}  ({t:g} t)")
+            else:
+                skipped += 1
+        self.meter.setText(f"{self.total():.1f} t of 10 t" + (f" ({skipped} did not fit)" if skipped else ""))
+        self.view.play()
+
     def remove(self):
         i = self.items.currentRow()
         if i < 0:
@@ -129,6 +144,9 @@ PROJECTS = {
 }
 
 
+KG_PER_SQFT = dict(zip(PROJECTS, (4, 3, 6, 1, 8, 5, 10, 3)))
+
+
 class MaterialAdvisor(QWidget):
     def __init__(self):
         super().__init__()
@@ -140,12 +158,44 @@ class MaterialAdvisor(QWidget):
         lay.addWidget(QLabel("Aap kya bana rahe hain? (What are you making?)"))
         lay.addWidget(self.choice)
         lay.addWidget(self.result)
+        self.w = QDoubleSpinBox(minimum=1, maximum=500, value=10, prefix="Width ", suffix=" ft")
+        self.h = QDoubleSpinBox(minimum=1, maximum=500, value=8, prefix="Height/Length ", suffix=" ft")
+        self.rate = QDoubleSpinBox(minimum=1, maximum=100000, value=280, prefix="Rate PKR ", suffix=" /kg")
+        self.quote = QLabel(styleSheet="font-size:16px;font-weight:bold;color:#ff9a4d", wordWrap=True)
+        row = QHBoxLayout()
+        for box in (self.w, self.h, self.rate):
+            row.addWidget(box)
+            box.valueChanged.connect(self.estimate)
+        lay.addLayout(row)
+        lay.addWidget(self.quote)
+        pdf = QPushButton("Save quotation PDF")
+        pdf.clicked.connect(self.save_pdf)
+        lay.addWidget(pdf)
         lay.addStretch()
         self.show_materials(self.choice.currentText())
+        self.estimate()
 
     def show_materials(self, name):
         self.result.setText(PROJECTS[name] + "\n\nGeneral guide only: confirm sizes and "
                             "thickness with an engineer or fabricator.")
+        if hasattr(self, "quote"):
+            self.estimate()
+
+    def estimate(self):
+        area = self.w.value() * self.h.value()
+        kg = area * KG_PER_SQFT[self.choice.currentText()]
+        self.quote.setText(f"Rough estimate: {area:g} sq ft, about {kg:,.0f} kg, "
+                           f"PKR {kg * self.rate.value():,.0f} (material only)")
+
+    def save_pdf(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Quotation", "quotation.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        styles = getSampleStyleSheet()
+        lines = ["STEEL SOLUTIONS - Quotation", self.choice.currentText(),
+                 *PROJECTS[self.choice.currentText()].split("\n"), self.quote.text()]
+        SimpleDocTemplate(path).build([Paragraph(escape(x), styles["Normal" if i else "Title"])
+                                       for i, x in enumerate(lines)])
 
 
 class CalculatorLauncher(QWidget):
