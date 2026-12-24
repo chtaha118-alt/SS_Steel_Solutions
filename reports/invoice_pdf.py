@@ -85,5 +85,8 @@ def build_invoice_pdf(invoice, path):
         f"<b>Paid:</b> PKR {paid:,.2f}<br/>"
         f"<b>Remaining:</b> PKR {remaining:,.2f}<br/>"
         f"<b>Status:</b> {state}", styles["Normal"])]
-    story += [Spacer(1, 18), Paragraph("Thank you for your business.", styles["Italic"])]
+    story += [Spacer(1, 18), Paragraph(
+        "Thank you for choosing Steel Solutions. We appreciate your business.",
+        styles["Italic"],
+    )]
     doc.build(story)

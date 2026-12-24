@@ -574,7 +574,8 @@ class OrdersTab(QWidget):
             f"<tr><td>Paid (confirmed)</td><td>PKR {paid:,.2f}</td></tr>"
             f"<tr><td>Remaining</td><td>PKR {left:,.2f}</td></tr>"
             f"<tr><td>Status</td><td><b>{state}</b></td></tr>"
-            "</table><p>Bank transfer payments require admin confirmation. "
+            "</table><p>Thank you for choosing Steel Solutions. We appreciate your business.</p>"
+            "<p>Bank transfer payments require admin confirmation. "
             "Cash payments are confirmed by staff.</p></body></html>"
         )
         printer = QPrinter(QPrinter.HighResolution)
