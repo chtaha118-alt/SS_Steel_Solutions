@@ -4,9 +4,9 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QComboBox,
                                QHBoxLayout)
 from PySide6.QtCore import Qt
 from core.weight_calculator import calculate
-from core.product_dimensions import TYPES
-
-UNIT_TO_METRES = {"mm": 0.001, "in": 0.0254, "ft": 0.3048, "m": 1}
+from core.product_dimensions import (
+    LINEAR_UNITS, TYPES, convert_linear_dimension,
+)
 
 
 class CalculatorWidget(QWidget):
@@ -81,7 +81,7 @@ class CalculatorWidget(QWidget):
             if unit in ("mm", "m"):
                 self.input_units[param] = unit
                 unit_box = QComboBox()
-                for unit_option in ("mm", "in", "ft", "m"):
+                for unit_option in LINEAR_UNITS:
                     unit_box.addItem(unit_option, unit_option)
                 unit_box.setCurrentIndex(unit_box.findData(unit))
                 self.unit_boxes[param] = unit_box
@@ -99,10 +99,8 @@ class CalculatorWidget(QWidget):
     def update_unit(self, param):
         new_unit = self.unit_boxes[param].currentData()
         old_unit = self.current_units[param]
-        converted_value = (
-            self.inputs[param].value()
-            * UNIT_TO_METRES[old_unit]
-            / UNIT_TO_METRES[new_unit]
+        converted_value = convert_linear_dimension(
+            self.inputs[param].value(), old_unit, new_unit
         )
         self.inputs[param].setMaximum(
             max(self.inputs[param].maximum(), converted_value)
@@ -114,9 +112,9 @@ class CalculatorWidget(QWidget):
         key = self.type_box.currentData()
         dims = {
             param: (
-                box.value()
-                * UNIT_TO_METRES[self.current_units[param]]
-                / UNIT_TO_METRES[self.input_units[param]]
+                convert_linear_dimension(
+                    box.value(), self.current_units[param], self.input_units[param]
+                )
                 if param in self.input_units else box.value()
             )
             for param, box in self.inputs.items()

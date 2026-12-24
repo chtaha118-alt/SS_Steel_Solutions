@@ -7,7 +7,9 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, 
                                QDialog, QDialogButtonBox, QStackedWidget, QScrollArea)
 from PySide6.QtCore import Qt
 from core import stock
-from core.product_dimensions import TYPES
+from core.product_dimensions import (
+    LINEAR_UNITS, TYPES, convert_linear_dimension,
+)
 from ui.resizable_table import ResizableTableWidget
 
 COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_label", "Size"),
@@ -15,6 +17,50 @@ COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_labe
            ("stock_kg", "Stock (kg)")]
 
 from ui.steel_art import tooltip
+
+
+def _add_dimension_field(form, param, label, unit, inputs, unit_boxes,
+                         current_units, unit_changed):
+    box = QDoubleSpinBox()
+    box.setRange(0, 1_000_000)
+    box.setDecimals(6)
+    field = QWidget()
+    field_layout = QHBoxLayout(field)
+    field_layout.setContentsMargins(0, 0, 0, 0)
+    field_layout.addWidget(box)
+    if unit in LINEAR_UNITS:
+        unit_box = QComboBox()
+        for unit_option in LINEAR_UNITS:
+            unit_box.addItem(unit_option, unit_option)
+        unit_box.setCurrentIndex(unit_box.findData(unit))
+        unit_boxes[param] = unit_box
+        current_units[param] = unit
+        unit_box.currentIndexChanged.connect(
+            lambda _, field_param=param: unit_changed(field_param)
+        )
+        field_layout.addWidget(unit_box)
+    else:
+        box.setSuffix(f" {unit}")
+    inputs[param] = box
+    form.addRow(label, field)
+
+
+def _update_dimension_unit(param, inputs, unit_boxes, current_units):
+    new_unit = unit_boxes[param].currentData()
+    old_unit = current_units[param]
+    converted_value = convert_linear_dimension(
+        inputs[param].value(), old_unit, new_unit
+    )
+    inputs[param].setMaximum(max(inputs[param].maximum(), converted_value))
+    inputs[param].setValue(converted_value)
+    current_units[param] = new_unit
+
+
+def _dimension_unit_pattern(unit):
+    units = "|".join(re.escape(item) for item in LINEAR_UNITS)
+    pattern = f"(?:{units})" if unit in LINEAR_UNITS else re.escape(unit)
+    return pattern
+
 
 class ProductEditorDialog(QDialog):
     def __init__(self, product, parent=None):
@@ -27,6 +73,8 @@ class ProductEditorDialog(QDialog):
         self.original_category = product["category"]
         self.original_size = product.get("size_label") or ""
         self.dimension_inputs = {}
+        self.dimension_unit_boxes = {}
+        self.current_dimension_units = {}
         self.grade = QLineEdit(product.get("grade") or "")
         self.price = QDoubleSpinBox()
         self.price.setRange(0, 10_000_000)
@@ -71,30 +119,44 @@ class ProductEditorDialog(QDialog):
         while self.dimensions_form.rowCount():
             self.dimensions_form.removeRow(0)
         self.dimension_inputs = {}
+        self.dimension_unit_boxes = {}
+        self.current_dimension_units = {}
         for key, label, unit in TYPES[category][1]:
-            box = QDoubleSpinBox()
-            box.setRange(0, 1_000_000)
-            box.setDecimals(3)
-            box.setSuffix(f" {unit}")
-            self.dimension_inputs[key] = box
-            self.dimensions_form.addRow(label, box)
+            _add_dimension_field(
+                self.dimensions_form, key, label, unit, self.dimension_inputs,
+                self.dimension_unit_boxes, self.current_dimension_units,
+                self.update_dimension_unit,
+            )
         if category == self.original_category:
             self._load_dimension_values(self.original_size)
 
+    def update_dimension_unit(self, param):
+        _update_dimension_unit(
+            param, self.dimension_inputs, self.dimension_unit_boxes,
+            self.current_dimension_units,
+        )
+
     def _load_dimension_values(self, size_label):
-        for _, label, unit in TYPES[self.original_category][1]:
+        for key, label, unit in TYPES[self.original_category][1]:
             match = re.search(
-                rf"{re.escape(label)}:\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)\s*{re.escape(unit)}",
+                rf"{re.escape(label)}:\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?\d+)?)\s*"
+                rf"({_dimension_unit_pattern(unit)})\b",
                 size_label,
             )
             if match:
-                key = next(key for key, field_label, _ in TYPES[self.original_category][1]
-                           if field_label == label)
-                self.dimension_inputs[key].setValue(float(match.group(1)))
+                value = float(match.group(1))
+                stored_unit = match.group(2)
+                if key in self.dimension_unit_boxes:
+                    unit_box = self.dimension_unit_boxes[key]
+                    unit_box.setCurrentIndex(unit_box.findData(stored_unit))
+                else:
+                    self.dimension_inputs[key].setSuffix(f" {stored_unit}")
+                self.dimension_inputs[key].setValue(value)
 
     def dimension_size_label(self):
         fields = TYPES[self.category.currentText()][1]
-        values = [(key, label, unit, self.dimension_inputs[key].value())
+        values = [(key, label, self.current_dimension_units.get(key, unit),
+                   self.dimension_inputs[key].value())
                   for key, label, unit in fields]
         populated = [value > 0 for _, _, _, value in values]
         if not any(populated):
@@ -200,6 +262,8 @@ class ProductsTab(QWidget):
         self.f_cat = QComboBox()
         self.f_cat.addItems(stock.CATEGORIES)
         self.f_dimension_inputs = {}
+        self.f_dimension_unit_boxes = {}
+        self.f_current_dimension_units = {}
         self.f_dimensions_widget = QWidget()
         self.f_dimensions_form = QFormLayout(self.f_dimensions_widget)
         self.f_dimensions_form.setContentsMargins(0, 0, 0, 0)
@@ -233,17 +297,25 @@ class ProductsTab(QWidget):
         while self.f_dimensions_form.rowCount():
             self.f_dimensions_form.removeRow(0)
         self.f_dimension_inputs = {}
+        self.f_dimension_unit_boxes = {}
+        self.f_current_dimension_units = {}
         for key, label, unit in TYPES[category][1]:
-            box = QDoubleSpinBox()
-            box.setRange(0, 1_000_000)
-            box.setDecimals(3)
-            box.setSuffix(f" {unit}")
-            self.f_dimension_inputs[key] = box
-            self.f_dimensions_form.addRow(label, box)
+            _add_dimension_field(
+                self.f_dimensions_form, key, label, unit, self.f_dimension_inputs,
+                self.f_dimension_unit_boxes, self.f_current_dimension_units,
+                self.update_add_dimension_unit,
+            )
+
+    def update_add_dimension_unit(self, param):
+        _update_dimension_unit(
+            param, self.f_dimension_inputs, self.f_dimension_unit_boxes,
+            self.f_current_dimension_units,
+        )
 
     def add_dimension_size_label(self):
         fields = TYPES[self.f_cat.currentText()][1]
-        values = [(key, label, unit, self.f_dimension_inputs[key].value())
+        values = [(key, label, self.f_current_dimension_units.get(key, unit),
+                   self.f_dimension_inputs[key].value())
                   for key, label, unit in fields]
         if not all(value > 0 for _, _, _, value in values):
             raise ValueError("Enter all dimensions for the selected category.")

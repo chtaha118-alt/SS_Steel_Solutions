@@ -1,5 +1,14 @@
 """Dimension fields shared by product entry and the weight calculator."""
 
+LINEAR_UNITS = ("mm", "in", "ft", "m")
+UNIT_TO_METRES = {"mm": 0.001, "in": 0.0254, "ft": 0.3048, "m": 1}
+
+
+def convert_linear_dimension(value, from_unit, to_unit):
+    """Convert a linear dimension between supported units."""
+    return value * UNIT_TO_METRES[from_unit] / UNIT_TO_METRES[to_unit]
+
+
 TYPES = {
     "Sheet": ("Sheet", [("length_mm", "Length", "mm"), ("width_mm", "Width", "mm"),
                         ("thickness_mm", "Thickness", "mm")]),
