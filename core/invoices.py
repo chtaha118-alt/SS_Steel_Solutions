@@ -27,7 +27,6 @@ def create_invoice(customer_id, items):
     """items: list of dicts with product_id, pieces, weight_kg, rate."""
     return supabase.rpc("create_manual_invoice", {
         "p_customer_id": customer_id,
-        "p_discount": 0,
         "p_items": items,
     }).execute().data
 
