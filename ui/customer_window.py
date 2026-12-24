@@ -3,7 +3,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QStackedWidget, QButtonGroup, QFrame, QScrollArea, QLineEdit
 )
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Signal, Qt
 
 from ui.products_tab import ProductsTab
 from ui.extras import CalculatorLauncher, MaterialQueryTab
