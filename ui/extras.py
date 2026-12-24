@@ -68,28 +68,32 @@ class TruckView(QWidget):
 
 
 class CargoTruck(QWidget):
-    def __init__(self):
+    def __init__(self, interactive=True):
         super().__init__()
-        try:
-            names = [x["name"] for x in list_products()] or DEFAULTS
-        except Exception:
-            names = DEFAULTS
-        self.product = QComboBox()
-        for n in names:
-            self.product.addItem(n)
-            self.product.setItemData(self.product.count() - 1, tooltip(n), Qt.ToolTipRole)
-        self.tonnes = QDoubleSpinBox(minimum=0.1, maximum=10, value=1, suffix=" t")
+        self.product = None
+        self.tonnes = None
+        controls = QHBoxLayout()
+        if interactive:
+            try:
+                names = [x["name"] for x in list_products()] or DEFAULTS
+            except Exception:
+                names = DEFAULTS
+            self.product = QComboBox()
+            for n in names:
+                self.product.addItem(n)
+                self.product.setItemData(self.product.count() - 1, tooltip(n), Qt.ToolTipRole)
+            self.tonnes = QDoubleSpinBox(minimum=0.1, maximum=10, value=1, suffix=" t")
+            controls.addWidget(self.product, 1)
+            controls.addWidget(self.tonnes)
+            for text, action in (("Load on truck", self.add), ("Remove selected", self.remove)):
+                button = QPushButton(text)
+                button.clicked.connect(action)
+                controls.addWidget(button)
         self.view, self.items = TruckView(), QListWidget(maximumHeight=110, styleSheet="background:#0f1114;border:1px solid #353c45")
         self.meter = QLabel("0.0 t of 10 t")
-        row = QHBoxLayout()
-        row.addWidget(self.product, 1)
-        row.addWidget(self.tonnes)
-        for text, action in (("Load on truck", self.add), ("Remove selected", self.remove)):
-            button = QPushButton(text)
-            button.clicked.connect(action)
-            row.addWidget(button)
         lay = QVBoxLayout(self)
-        lay.addLayout(row)
+        if interactive:
+            lay.addLayout(controls)
         lay.addWidget(self.view, 1)
         lay.addWidget(self.meter)
         lay.addWidget(self.items)
@@ -108,17 +112,20 @@ class CargoTruck(QWidget):
         self.meter.setText(f"{self.total():.1f} t of 10 t")
         self.view.play()
 
-    def load_cart(self, items):
+    def load_cart(self, items, scrap=None):
         self.view.load, skipped = [], 0
         self.items.clear()
         for name, t in items:
             if len(self.view.load) < 10 and self.total() + t <= 10.000001:
                 self.view.load.append((name, t))
-                self.items.addItem(f"{name}  ({t:g} t)")
+                label = f"{name}  ({t:g} t)"
             else:
                 skipped += 1
+                label = f"{name}  ({t:g} t) (not loaded)"
+            self.items.addItem(label)
+            self.items.item(self.items.count() - 1).setToolTip(tooltip(name))
         self.meter.setText(f"{self.total():.1f} t of 10 t" + (f" ({skipped} did not fit)" if skipped else ""))
-        self.view.play()
+        self.view.play(scrap=scrap)
 
     def remove(self):
         i = self.items.currentRow()

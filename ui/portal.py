@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushB
                                QMessageBox, QPlainTextEdit, QAbstractItemView)
 from core import orders, payments, stock
 from core.supabase_client import supabase
+from ui.extras import CargoTruck
 from ui.sounds import play
 from ui.resizable_table import ResizableTableWidget
 
@@ -164,9 +165,10 @@ class Dashboard(QWidget):
 
 
 class Cart(QWidget):
-    def __init__(self, truck):
+    def __init__(self):
         super().__init__()
-        self.items, self.truck = [], truck
+        self.items = []
+        self.truck = CargoTruck(interactive=False)
         self.product = QComboBox()
         try:
             for x in stock.list_products():
@@ -174,7 +176,6 @@ class Cart(QWidget):
         except Exception:
             pass
         self.kg = QDoubleSpinBox(minimum=1, maximum=1_000_000, value=1000, suffix=" kg")
-        self.table = table(["Product", "Kg", "Amount (PKR)"])
         self.total = QLabel("Total: PKR 0")
         top, bottom = QHBoxLayout(), QHBoxLayout()
         top.addWidget(self.product, 1)
@@ -186,7 +187,7 @@ class Cart(QWidget):
         bottom.addWidget(button("Place all orders", self.place))
         lay = QVBoxLayout(self)
         lay.addLayout(top)
-        lay.addWidget(self.table, 1)
+        lay.addWidget(self.truck, 1)
         lay.addLayout(bottom)
 
     def add(self):
@@ -195,15 +196,17 @@ class Cart(QWidget):
             self.sync()
 
     def remove(self):
-        if 0 <= self.table.currentRow() < len(self.items):
-            self.items.pop(self.table.currentRow())
-            self.sync()
+        index = self.truck.items.currentRow()
+        if 0 <= index < len(self.items):
+            removed, _ = self.items.pop(index)
+            self.sync(scrap=removed["name"])
 
-    def sync(self):
+    def sync(self, scrap=None):
         rows = [(x["name"], kg, round(kg * float(x["price_per_kg"]), 2)) for x, kg in self.items]
-        fill(self.table, rows)
         self.total.setText(f"Total: PKR {sum(r[2] for r in rows):,.2f}")
-        self.truck.load_cart([(x["name"], kg / 1000) for x, kg in self.items])
+        self.truck.load_cart(
+            [(x["name"], kg / 1000) for x, kg in self.items], scrap=scrap
+        )
 
     def place(self):
         placed, error = 0, None

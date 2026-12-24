@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Signal
 
 from ui.products_tab import ProductsTab
-from ui.extras import CalculatorLauncher, CargoTruck, MaterialAdvisor
+from ui.extras import CalculatorLauncher, MaterialAdvisor
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
@@ -85,8 +85,6 @@ class CustomerWindow(QMainWindow):
         profile_page = CustomerProfileTab(user)
         profile_page.profile_saved.connect(who.setText)
 
-        truck = CargoTruck()
-
         page_details = [
             ("Dashboard", "Orders, payments and tracking.", Dashboard(user["id"])),
             ("Customer Profile", "View and update your name and address.", profile_page),
@@ -94,8 +92,7 @@ class CustomerWindow(QMainWindow):
             ("Catalog", "Browse available steel products and current stock.", ProductsTab(can_edit=False)),
             ("My Orders", "Place orders, track their status, and manage payments.", OrdersTab(user_id=user["id"])),
             ("Weight Calculator", "Calculate steel weights before placing an order.", CalculatorLauncher()),
-            ("Truck Loading", "Load products and see them on the truck.", truck),
-            ("Cart", "Order several products together.", Cart(truck)),
+            ("Cart", "Load products onto the truck and place your order.", Cart()),
             ("Ledger", "Payments and receipts.", Ledger(user["id"])),
             ("Feedback", "Send a complaint or suggestion.", Feedback()),
             ("Material Advisor", "Find the steel you need for your project.", MaterialAdvisor()),
