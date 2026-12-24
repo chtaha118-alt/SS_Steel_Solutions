@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from core.supabase_client import supabase
 
@@ -61,4 +61,53 @@ def get_admin_dashboard_metrics():
         "pending_orders": len(pending_orders),
         "pending_payments": len(pending_payments),
         "low_stock": low_stock,
+    }
+
+
+def get_sales_vs_received(days=7):
+    if days not in (7, 30):
+        raise ValueError("Chart period must be 7 or 30 days.")
+
+    today = datetime.now().astimezone().date()
+    dates = [today - timedelta(days=offset) for offset in range(days - 1, -1, -1)]
+    billed = {day: 0.0 for day in dates}
+    received = {day: 0.0 for day in dates}
+
+    start = datetime.combine(dates[0], datetime.min.time()).astimezone()
+    invoices = (
+        supabase.table("invoices")
+        .select("total,created_at")
+        .gte("created_at", start.isoformat())
+        .execute()
+        .data
+        or []
+    )
+    for invoice in invoices:
+        day = _local_date(invoice.get("created_at"))
+        if day in billed:
+            billed[day] += float(invoice.get("total") or 0)
+
+    payments = (
+        supabase.table("payments")
+        .select("amount,reviewed_at")
+        .eq("status", "confirmed")
+        .gte("reviewed_at", start.isoformat())
+        .execute()
+        .data
+        or []
+    )
+    for payment in payments:
+        day = _local_date(payment.get("reviewed_at"))
+        if day in received:
+            received[day] += float(payment.get("amount") or 0)
+
+    billed_total = sum(billed.values())
+    received_total = sum(received.values())
+    return {
+        "dates": dates,
+        "billed": billed,
+        "received": received,
+        "billed_total": billed_total,
+        "received_total": received_total,
+        "difference": billed_total - received_total,
     }
