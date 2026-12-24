@@ -188,6 +188,7 @@ class OrdersTab(QWidget):
         if not invoice:
             return "Not invoiced"
         total = float(invoice["total"])
+        advance_due = float(invoice["advance_due"])
         advance_paid = invoice["advance_paid"]
         balance_paid = invoice["balance_paid"]
         if advance_paid + balance_paid >= total - 0.01:
