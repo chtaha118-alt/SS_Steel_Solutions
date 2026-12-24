@@ -17,8 +17,10 @@ from ui.theme import PORTAL_STYLESHEET
 def scrollable(page):
     area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
     area.setWidget(page)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
     area.viewport().setStyleSheet("background:transparent")
     page.setAutoFillBackground(False)
+    page.setMinimumWidth(max(page.minimumWidth(), 680))
     page.setMinimumHeight(page.sizeHint().height())
 
     for field in page.findChildren(QLineEdit):
@@ -38,6 +40,7 @@ class CustomerWindow(QMainWindow):
 
         self.setWindowTitle("STEEL SOLUTIONS - Customer Portal")
         self.resize(1200, 780)
+        self.setMinimumSize(1000, 650)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
         title = QLabel("STEEL SOLUTIONS")
@@ -222,6 +225,7 @@ class CustomerWindow(QMainWindow):
 
         content_widget = QWidget()
         content_widget.setLayout(content)
+        content_widget.setMinimumWidth(700)
 
         sidebar_line = QFrame()
         sidebar_line.setFrameShape(QFrame.VLine)

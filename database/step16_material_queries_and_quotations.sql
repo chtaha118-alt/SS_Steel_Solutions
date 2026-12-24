@@ -81,7 +81,9 @@ revoke all on public.material_queries, public.material_quotations,
 grant select on public.material_queries, public.material_quotations,
   public.material_quotation_items to authenticated;
 
-create or replace function public.submit_material_query(p_request_text text)
+drop function if exists public.submit_material_query(text);
+
+create function public.submit_material_query(p_request_text text)
 returns bigint
 language plpgsql
 security definer

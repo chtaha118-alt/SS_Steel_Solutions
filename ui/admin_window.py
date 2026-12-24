@@ -26,6 +26,7 @@ class AdminWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("STEEL SOLUTIONS - Admin Panel")
         self.resize(1200, 780)
+        self.setMinimumSize(1000, 650)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
         title = QLabel("STEEL SOLUTIONS")
@@ -56,6 +57,7 @@ class AdminWindow(QMainWindow):
         header_frame.setLayout(header)
 
         tabs = QTabWidget()
+        tabs.setMinimumWidth(760)
         tabs.addTab(Dashboard(), "Dashboard")
         tabs.addTab(ProductsTab(can_edit=True), "Stock")
         tabs.addTab(OrdersTab(admin=True, can_delete=user["role"] == "admin"), "Orders")
