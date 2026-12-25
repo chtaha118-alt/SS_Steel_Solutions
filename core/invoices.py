@@ -4,7 +4,7 @@ from core.supabase_client import supabase
 
 def list_invoices(limit=200):
     invoices = (supabase.table("invoices")
-            .select("id,total,advance_due,created_at,customer_id,customers(name)")
+            .select("id,total,created_at,customers(name)")
             .order("id", desc=True).limit(limit).execute().data or [])
     if not invoices:
         return []
@@ -32,19 +32,14 @@ def list_invoices(limit=200):
             "balance_paid": 0.0,
         })
         total = float(invoice["total"])
-        advance_due = float(invoice.get("advance_due") or 0)
         paid = summary["advance_paid"] + summary["balance_paid"]
 
         if paid >= total and total > 0:
             status = "Fully paid"
         elif paid <= 0.01:
             status = "Unpaid"
-        elif (advance_due > 0
-              and summary["advance_paid"] >= advance_due - 0.01
-              and summary["balance_paid"] <= 0.01):
-            status = "Advance-paid"
         else:
-            status = "Half/partially paid"
+            status = "Advance-paid"
 
         result.append({
             **invoice,

@@ -1,4 +1,4 @@
-from PySide6.QtCore import Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtGui import QCursor, QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
@@ -11,6 +11,28 @@ from PySide6.QtCharts import (
 
 from core.dashboard import get_admin_dashboard_metrics, get_sales_vs_received
 from ui.animations import animate
+
+
+class _DashboardWorker(QThread):
+    metrics_loaded = Signal(object)
+    chart_loaded = Signal(int, object)
+    error = Signal(str, int, str)
+
+    def __init__(self, days, load_metrics, parent=None):
+        super().__init__(parent)
+        self.days = days
+        self.load_metrics = load_metrics
+
+    def run(self):
+        if self.load_metrics:
+            try:
+                self.metrics_loaded.emit(get_admin_dashboard_metrics())
+            except Exception as error:
+                self.error.emit("metrics", self.days, str(error))
+        try:
+            self.chart_loaded.emit(self.days, get_sales_vs_received(self.days))
+        except Exception as error:
+            self.error.emit("chart", self.days, str(error))
 
 
 class DashboardCard(QFrame):
@@ -215,18 +237,45 @@ class Dashboard(QWidget):
         root.addLayout(actions)
         root.addStretch(1)
         self.selected_days = 7
+        self._worker = None
+        self._refresh_pending = False
+        self._chart_reload_pending = False
+        self._last_chart_days = None
+        self._metrics_error = None
+        self._chart_error = None
 
     def showEvent(self, event):
         super().showEvent(event)
         self.load_metrics()
 
     def load_metrics(self):
-        try:
-            metrics = get_admin_dashboard_metrics()
-        except Exception as error:
-            self.status.setText(f"Could not load dashboard: {error}")
+        if self._worker is not None:
+            self._refresh_pending = True
             return
+        self._start_worker(load_metrics=True)
 
+    def _start_worker(self, load_metrics):
+        if self._worker is not None:
+            if load_metrics:
+                self._refresh_pending = True
+            else:
+                self._chart_reload_pending = True
+            return
+        if load_metrics:
+            self._metrics_error = None
+            self._chart_error = None
+        else:
+            self._chart_error = None
+        self.status.setText("Loading dashboard...")
+        worker = _DashboardWorker(self.selected_days, load_metrics, self)
+        worker.metrics_loaded.connect(self._display_metrics)
+        worker.chart_loaded.connect(self._display_chart)
+        worker.error.connect(self._display_error)
+        worker.finished.connect(lambda: self._worker_finished(worker))
+        self._worker = worker
+        worker.start()
+
+    def _display_metrics(self, metrics):
         self.status.setText("")
         animate(
             self,
@@ -234,23 +283,26 @@ class Dashboard(QWidget):
             lambda value: self.cards["today_sales"].value.setText(
                 f"PKR {value:,.2f}"
             ),
+            ms=250,
         )
         animate(
             self,
             float(metrics["pending_orders"]),
             lambda value: self.cards["pending_orders"].value.setText(f"{value:.0f}"),
+            ms=250,
         )
         animate(
             self,
             float(metrics["pending_payments"]),
             lambda value: self.cards["pending_payments"].value.setText(f"{value:.0f}"),
+            ms=250,
         )
         animate(
             self,
             float(metrics["low_stock"]),
             lambda value: self.cards["low_stock"].value.setText(f"{value:.0f}"),
+            ms=250,
         )
-        self.load_chart()
 
     def set_period(self, days):
         self.selected_days = days
@@ -259,22 +311,55 @@ class Dashboard(QWidget):
         self.load_chart()
 
     def load_chart(self):
-        try:
-            data = get_sales_vs_received(self.selected_days)
-        except Exception as error:
-            self.status.setText(f"Could not load chart: {error}")
-            self.chart_view.hide()
-            self.empty_chart.setText("Could not load sales chart. Use Refresh to try again.")
-            self.empty_chart.show()
+        if self._worker is not None:
+            self._chart_reload_pending = True
             return
+        self._start_worker(load_metrics=False)
+
+    def _display_chart(self, days, data):
+        if days != self.selected_days:
+            return
+        self._last_chart_days = days
+        self._chart_error = None
+        self.status.setText(self._metrics_error or "")
 
         billed = [float(data["billed"][day]) for day in data["dates"]]
         received = [float(data["received"][day]) for day in data["dates"]]
         labels = [
-            day.strftime("%d %b") if self.selected_days == 7 else day.strftime("%d")
+            day.strftime("%d %b") if days == 7 else day.strftime("%d")
             for day in data["dates"]
         ]
 
+        self._render_chart(data, billed, received, labels)
+
+    def _display_error(self, kind, days, error):
+        if kind == "metrics":
+            self._metrics_error = f"Could not load dashboard: {error}"
+        elif days == self.selected_days:
+            self._last_chart_days = days
+            self._chart_error = f"Could not load sales chart: {error}"
+            self.chart_view.hide()
+            self.empty_chart.setText("Could not load sales chart. Use Refresh to try again.")
+            self.empty_chart.show()
+        self.status.setText(self._metrics_error or self._chart_error or "")
+
+    def _worker_finished(self, worker):
+        if worker is not self._worker:
+            return
+        self._worker = None
+        worker.deleteLater()
+        if self._refresh_pending:
+            self._refresh_pending = False
+            self._chart_reload_pending = False
+            self.load_metrics()
+        elif (self._chart_reload_pending
+              or self._last_chart_days != self.selected_days):
+            self._chart_reload_pending = False
+            self.load_chart()
+        else:
+            self.status.setText(self._metrics_error or self._chart_error or "")
+
+    def _render_chart(self, data, billed, received, labels):
         self.total_labels["billed"].setText(
             f"PKR {float(data['billed_total']):,.2f}"
         )

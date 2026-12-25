@@ -14,52 +14,44 @@ def _local_date(value):
 
 def get_admin_dashboard_metrics():
     today = datetime.now().astimezone().date()
+    today_start = datetime.combine(today, datetime.min.time()).astimezone()
+    tomorrow_start = datetime.combine(today + timedelta(days=1), datetime.min.time()).astimezone()
 
     invoices = (
         supabase.table("invoices")
-        .select("total,created_at")
+        .select("total")
+        .gte("created_at", today_start.isoformat())
+        .lt("created_at", tomorrow_start.isoformat())
         .execute()
         .data
         or []
     )
-    today_sales = sum(
-        float(invoice.get("total") or 0)
-        for invoice in invoices
-        if _local_date(invoice.get("created_at")) == today
-    )
+    today_sales = sum(float(invoice.get("total") or 0) for invoice in invoices)
 
     pending_orders = (
         supabase.table("orders")
-        .select("id")
+        .select("id", count="exact", head=True)
         .eq("status", "pending")
         .execute()
-        .data
-        or []
-    )
+    ).count or 0
     pending_payments = (
         supabase.table("payments")
-        .select("id")
+        .select("id", count="exact", head=True)
         .eq("status", "pending")
         .execute()
-        .data
-        or []
-    )
+    ).count or 0
     products = (
         supabase.table("products")
-        .select("id,stock_kg")
+        .select("id", count="exact", head=True)
+        .lt("stock_kg", 2000)
         .execute()
-        .data
-        or []
     )
-    low_stock = sum(
-        float(product.get("stock_kg") or 0) < 2000
-        for product in products
-    )
+    low_stock = products.count or 0
 
     return {
         "today_sales": today_sales,
-        "pending_orders": len(pending_orders),
-        "pending_payments": len(pending_payments),
+        "pending_orders": pending_orders,
+        "pending_payments": pending_payments,
         "low_stock": low_stock,
     }
 

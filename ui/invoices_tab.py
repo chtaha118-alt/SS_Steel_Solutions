@@ -20,7 +20,7 @@ def _table(headers):
 
 
 class InvoicesTab(QWidget):
-    status_order = ("Advance-paid", "Half/partially paid", "Fully paid", "Unpaid")
+    status_order = ("Advance-paid", "Fully paid", "Unpaid")
 
     def __init__(self, user):
         super().__init__()
@@ -84,7 +84,7 @@ class InvoicesTab(QWidget):
 
         icon_color = (
             Qt.GlobalColor.red
-            if self.current_status in ("Unpaid", "Half/partially paid") else
+            if self.current_status == "Unpaid" else
             Qt.GlobalColor.darkGreen
             if self.current_status == "Fully paid" else
             Qt.GlobalColor.darkYellow
