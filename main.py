@@ -7,6 +7,7 @@ from ui.login import LoginWindow
 from ui.admin_window import AdminWindow
 from ui.welcome import WelcomeScreen
 from ui.customer_window import CustomerWindow
+from ui.sounds import ClickSounds
 
 
 class AppController:
@@ -23,7 +24,9 @@ class AppController:
     def open_main(self, user):
         if user["role"] not in ("admin", "staff", "customer"):
             auth.logout()
-            self.login.error.setText("This account has an unsupported role.")
+            self.login.error.setText(
+                "This account has an unsupported role."
+            )
             self.login.show()
             return
 
@@ -38,6 +41,7 @@ class AppController:
 
         self.welcome = WelcomeScreen(display_role)
         self.welcome.show()
+
         self.welcome.accepted.connect(
             lambda: self.open_portal(user)
         )
@@ -67,6 +71,10 @@ class AppController:
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+
+    # Enable button click sounds throughout the application
+    click_sounds = ClickSounds(app)
+    app.installEventFilter(click_sounds)
 
     controller = AppController()
     controller.start()
