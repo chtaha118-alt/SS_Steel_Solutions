@@ -1,40 +1,59 @@
-"""Manual (walk-in) invoices created by staff."""
+"""Invoice lookup and payment summary helpers."""
 from core.supabase_client import supabase
 
 
-def list_customers():
-    return (supabase.table("customers").select("id,name,phone,address")
-            .order("name").execute().data or [])
-
-
-def add_customer(name, phone=""):
-    name = (name or "").strip()
-    if not name:
-        raise ValueError("Enter the customer name.")
-    res = supabase.table("customers").insert({
-        "name": name, "phone": (phone or "").strip() or None,
-    }).execute()
-    return res.data[0]["id"]
-
-
-def list_products():
-    return (supabase.table("products")
-            .select("id,name,size_label,price_per_kg,stock_pieces,stock_kg")
-            .order("name").execute().data or [])
-
-
-def create_invoice(customer_id, items):
-    """items: list of dicts with product_id, pieces, weight_kg, rate."""
-    return supabase.rpc("create_manual_invoice", {
-        "p_customer_id": customer_id,
-        "p_items": items,
-    }).execute().data
-
-
 def list_invoices(limit=200):
-    return (supabase.table("invoices")
-            .select("id,total,created_at,customers(name)")
+    invoices = (supabase.table("invoices")
+            .select("id,total,advance_due,created_at,customer_id,customers(name)")
             .order("id", desc=True).limit(limit).execute().data or [])
+    if not invoices:
+        return []
+
+    invoice_ids = [invoice["id"] for invoice in invoices]
+    payments = (supabase.table("payments")
+            .select("invoice_id,payment_stage,amount,status")
+            .in_("invoice_id", invoice_ids).execute().data or [])
+
+    summary_by_invoice = {}
+    for payment in payments:
+        summary = summary_by_invoice.setdefault(payment["invoice_id"], {
+            "advance_paid": 0.0,
+            "balance_paid": 0.0,
+        })
+        if payment["status"] == "confirmed":
+            stage = payment["payment_stage"]
+            if stage in ("advance", "balance"):
+                summary[f"{stage}_paid"] += float(payment["amount"])
+
+    result = []
+    for invoice in invoices:
+        summary = summary_by_invoice.get(invoice["id"], {
+            "advance_paid": 0.0,
+            "balance_paid": 0.0,
+        })
+        total = float(invoice["total"])
+        advance_due = float(invoice.get("advance_due") or 0)
+        paid = summary["advance_paid"] + summary["balance_paid"]
+
+        if paid >= total and total > 0:
+            status = "Fully paid"
+        elif paid <= 0.01:
+            status = "Unpaid"
+        elif (advance_due > 0
+              and summary["advance_paid"] >= advance_due - 0.01
+              and summary["balance_paid"] <= 0.01):
+            status = "Advance-paid"
+        else:
+            status = "Half/partially paid"
+
+        result.append({
+            **invoice,
+            **summary,
+            "paid": paid,
+            "remaining": max(total - paid, 0),
+            "status": status,
+        })
+    return result
 
 
 def get_invoice(invoice_id):

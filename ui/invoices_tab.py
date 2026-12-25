@@ -1,9 +1,8 @@
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDoubleSpinBox, QFileDialog,
-                               QHBoxLayout, QInputDialog, QLabel, QMessageBox,
-                               QPushButton, QSpinBox, QTabWidget, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QAbstractItemView, QFileDialog, QGroupBox,
+                               QHBoxLayout, QLabel, QMessageBox, QPushButton,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from core import invoices
 from reports.invoice_pdf import build_invoice_pdf
@@ -20,193 +19,37 @@ def _table(headers):
     return table
 
 
-def _spin(decimals, maximum=1_000_000_000):
-    box = QDoubleSpinBox()
-    box.setDecimals(decimals)
-    box.setRange(0, maximum)
-    return box
-
-
 class InvoicesTab(QWidget):
     def __init__(self, user):
         super().__init__()
         self.user = user
-        self.items = []        # items of the invoice being built
-        self.products = []
-        self.customers = []
         self.saved = []        # rows shown in "All invoices"
-
-        tabs = QTabWidget()
-        tabs.addTab(self._build_new_tab(), "New invoice")
-        tabs.addTab(self._build_list_tab(), "All invoices")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
-        layout.addWidget(tabs)
-
-        self.load_lookups()
-        self.refresh_list()
-
-    # ---------- new invoice ----------
-    def _build_new_tab(self):
-        page = QWidget()
-        self.customer_box = QComboBox()
-        new_customer = QPushButton("New customer")
-        new_customer.clicked.connect(self.new_customer)
-        row1 = QHBoxLayout()
-        row1.addWidget(QLabel("Customer"))
-        row1.addWidget(self.customer_box, 1)
-        row1.addWidget(new_customer)
-
-        self.product_box = QComboBox()
-        self.product_box.currentIndexChanged.connect(self.product_changed)
-        self.pieces = QSpinBox()
-        self.pieces.setRange(0, 1_000_000)
-        self.weight = _spin(3)
-        self.rate = _spin(2)
-        add_item = QPushButton("Add item")
-        add_item.clicked.connect(self.add_item)
-        row2 = QHBoxLayout()
-        row2.addWidget(self.product_box, 2)
-        for label, widget in (("Pieces", self.pieces), ("Weight kg", self.weight),
-                              ("Rate/kg", self.rate)):
-            row2.addWidget(QLabel(label))
-            row2.addWidget(widget)
-        row2.addWidget(add_item)
-
-        self.items_table = _table(["Product", "Pieces", "Weight (kg)", "Rate", "Amount (PKR)"])
-        remove = QPushButton("Remove selected item")
-        remove.clicked.connect(self.remove_item)
-
-        self.total_label = QLabel()
-        self.total_label.setStyleSheet("font-size: 15px; font-weight: bold;")
-        create = QPushButton("Create invoice")
-        create.clicked.connect(self.create_invoice)
-        row3 = QHBoxLayout()
-        row3.addWidget(remove)
-        row3.addStretch()
-        row3.addWidget(self.total_label)
-        row3.addWidget(create)
-
-        lay = QVBoxLayout(page)
-        lay.addLayout(row1)
-        lay.addLayout(row2)
-        lay.addWidget(self.items_table)
-        lay.addLayout(row3)
-        self.update_totals()
-        return page
-
-    def load_lookups(self):
-        try:
-            self.customers = invoices.list_customers()
-            self.products = invoices.list_products()
-        except Exception as e:
-            QMessageBox.warning(self, "Invoices", f"Could not load customers/products:\n{e}")
-            return
-        self.customer_box.clear()
-        for c in self.customers:
-            self.customer_box.addItem(f"{c['name']}  {c.get('phone') or ''}".strip(), c["id"])
-        self.product_box.clear()
-        for p in self.products:
-            label = f"{p['name']} ({p.get('size_label') or '-'}) - {float(p['stock_kg']):,.1f} kg in stock"
-            self.product_box.addItem(label, p["id"])
-
-    def product_changed(self):
-        index = self.product_box.currentIndex()
-        if 0 <= index < len(self.products):
-            self.rate.setValue(float(self.products[index]["price_per_kg"]))
-
-    def new_customer(self):
-        name, ok = QInputDialog.getText(self, "New customer", "Customer name:")
-        if not ok:
-            return
-        phone, ok = QInputDialog.getText(self, "New customer", "Phone (optional):")
-        if not ok:
-            return
-        try:
-            new_id = invoices.add_customer(name, phone)
-        except Exception as e:
-            QMessageBox.warning(self, "Could not add customer", str(e))
-            return
-        self.load_lookups()
-        index = self.customer_box.findData(new_id)
-        if index >= 0:
-            self.customer_box.setCurrentIndex(index)
-
-    def add_item(self):
-        index = self.product_box.currentIndex()
-        if index < 0:
-            return
-        if self.weight.value() <= 0:
-            QMessageBox.information(self, "Invoices", "Enter the weight in kg.")
-            return
-        product = self.products[index]
-        self.items.append({
-            "product_id": product["id"], "name": product["name"],
-            "pieces": self.pieces.value(), "weight_kg": self.weight.value(),
-            "rate": self.rate.value(),
-        })
-        self.pieces.setValue(0)
-        self.weight.setValue(0)
-        self.render_items()
-
-    def remove_item(self):
-        selected = self.items_table.selectionModel().selectedRows()
-        if selected:
-            del self.items[selected[0].row()]
-            self.render_items()
-
-    def subtotal(self):
-        return sum(round(i["weight_kg"] * i["rate"], 2) for i in self.items)
-
-    def render_items(self):
-        self.items_table.setRowCount(len(self.items))
-        for r, i in enumerate(self.items):
-            values = [i["name"], i["pieces"], f"{i['weight_kg']:,.3f}", f"{i['rate']:,.2f}",
-                      f"{i['weight_kg'] * i['rate']:,.2f}"]
-            for c, v in enumerate(values):
-                self.items_table.setItem(r, c, QTableWidgetItem(str(v)))
-        self.update_totals()
-
-    def update_totals(self):
-        self.total_label.setText(f"Total: PKR {self.subtotal():,.2f}")
-
-    def create_invoice(self):
-        if self.customer_box.currentIndex() < 0:
-            QMessageBox.information(self, "Invoices", "Select or add a customer first.")
-            return
-        if not self.items:
-            QMessageBox.information(self, "Invoices", "Add at least one item.")
-            return
-        payload = [{"product_id": i["product_id"], "pieces": i["pieces"],
-                    "weight_kg": i["weight_kg"], "rate": i["rate"]} for i in self.items]
-        try:
-            invoice_id = invoices.create_invoice(self.customer_box.currentData(), payload)
-        except Exception as e:
-            QMessageBox.warning(self, "Could not create invoice", str(e))
-            return
-        self.items = []
-        self.render_items()
-        self.load_lookups()      # stock changed
-        self.refresh_list()
-        QMessageBox.information(self, "Invoices",
-                                f"Invoice #{invoice_id} created. Stock updated.")
-
-    # ---------- all invoices ----------
-    def _build_list_tab(self):
-        page = QWidget()
-        self.list_table = _table(["Invoice #", "Customer", "Total (PKR)", "Date"])
+        layout.setSpacing(12)
+        controls = QHBoxLayout()
         refresh = QPushButton("Refresh")
         refresh.clicked.connect(self.refresh_list)
-        pdf = QPushButton("Save PDF")
-        pdf.clicked.connect(self.save_pdf)
-        row = QHBoxLayout()
-        row.addWidget(refresh)
-        row.addWidget(pdf)
-        row.addStretch()
-        lay = QVBoxLayout(page)
-        lay.addLayout(row)
-        lay.addWidget(self.list_table)
-        return page
+        self.pdf = QPushButton("Save PDF")
+        self.pdf.clicked.connect(self.save_pdf)
+        controls.addWidget(refresh)
+        controls.addWidget(self.pdf)
+        controls.addStretch()
+        layout.addLayout(controls)
+
+        self.status_tables = {}
+        for status in ("Advance-paid", "Half/partially paid", "Fully paid", "Unpaid"):
+            group = QGroupBox(status)
+            table = _table(["", "Invoice #", "Customer", "Total (PKR)", "Paid (PKR)",
+                            "Remaining (PKR)", "Date"])
+            table.setSelectionBehavior(QAbstractItemView.SelectRows)
+            group_layout = QVBoxLayout(group)
+            group_layout.setContentsMargins(8, 8, 8, 8)
+            group_layout.addWidget(table)
+            layout.addWidget(group)
+            self.status_tables[status] = table
+
+        self.refresh_list()
 
     def refresh_list(self):
         try:
@@ -214,20 +57,56 @@ class InvoicesTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Invoices", f"Could not load invoices:\n{e}")
             return
-        self.list_table.setRowCount(len(self.saved))
-        for r, inv in enumerate(self.saved):
-            values = [inv["id"], (inv.get("customers") or {}).get("name", ""),
-                      f"{float(inv['total']):,.2f}",
-                      str(inv.get("created_at") or "")[:16]]
-            for c, v in enumerate(values):
-                self.list_table.setItem(r, c, QTableWidgetItem(str(v)))
+
+        grouped = {status: [] for status in self.status_tables}
+        for inv in self.saved:
+            grouped.setdefault(inv["status"], []).append(inv)
+
+        for status, table in self.status_tables.items():
+            rows = grouped.get(status, [])
+            table.setRowCount(len(rows))
+            table._invoice_rows = rows
+            for row_index, inv in enumerate(rows):
+                icon = ""
+                if status in ("Unpaid", "Half/partially paid"):
+                    icon = "●"
+                elif status == "Fully paid":
+                    icon = "●"
+                else:
+                    icon = "●"
+
+                values = [
+                    icon,
+                    inv["id"],
+                    (inv.get("customers") or {}).get("name", ""),
+                    f"{float(inv['total']):,.2f}",
+                    f"{float(inv['paid']):,.2f}",
+                    f"{float(inv['remaining']):,.2f}",
+                    str(inv.get("created_at") or "")[:16],
+                ]
+                for column, value in enumerate(values):
+                    item = QTableWidgetItem(str(value))
+                    if column == 0:
+                        item.setForeground(Qt.GlobalColor.red if status in (
+                            "Unpaid", "Half/partially paid"
+                        ) else Qt.GlobalColor.darkGreen if status == "Fully paid"
+                        else Qt.GlobalColor.darkYellow)
+                        item.setTextAlignment(Qt.AlignCenter)
+                    table.setItem(row_index, column, item)
 
     def save_pdf(self):
-        selected = self.list_table.selectionModel().selectedRows()
-        if not selected:
+        selected_invoice = None
+        for table in self.status_tables.values():
+            selected = table.selectionModel().selectedRows()
+            if selected:
+                rows = getattr(table, "_invoice_rows", [])
+                if selected[0].row() < len(rows):
+                    selected_invoice = rows[selected[0].row()]
+                break
+        if not selected_invoice:
             QMessageBox.information(self, "Invoices", "Select an invoice first.")
             return
-        invoice_id = self.saved[selected[0].row()]["id"]
+        invoice_id = selected_invoice["id"]
         path, _ = QFileDialog.getSaveFileName(
             self, "Save invoice", f"invoice_{invoice_id}.pdf", "PDF (*.pdf)")
         if not path:

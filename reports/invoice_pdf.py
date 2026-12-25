@@ -8,18 +8,35 @@ from core.supabase_client import supabase
 from xml.sax.saxutils import escape
 
 
-def payment_totals(total, payments):
+def payment_totals(total, advance_due, payments):
     paid = round(
         sum(float(payment["amount"]) for payment in payments
             if payment["status"] == "confirmed"),
         2,
     )
     remaining = round(max(float(total) - paid, 0), 2)
-    status = (
-        "PAID IN FULL" if remaining < 0.01 else
-        "PARTIALLY PAID" if paid else
-        "UNPAID"
+    advance_paid = round(
+        sum(float(payment["amount"]) for payment in payments
+            if payment["status"] == "confirmed"
+            and payment["payment_stage"] == "advance"),
+        2,
     )
+    balance_paid = round(
+        sum(float(payment["amount"]) for payment in payments
+            if payment["status"] == "confirmed"
+            and payment["payment_stage"] == "balance"),
+        2,
+    )
+    if remaining < 0.01:
+        status = "PAID IN FULL"
+    elif paid < 0.01:
+        status = "UNPAID"
+    elif (float(advance_due or 0) > 0
+          and advance_paid >= float(advance_due) - 0.01
+          and balance_paid <= 0.01):
+        status = "ADVANCE-PAID"
+    else:
+        status = "PARTIALLY PAID"
     return paid, remaining, status
 
 
@@ -78,9 +95,11 @@ def build_invoice_pdf(invoice, path):
         ("LINEABOVE", (4, last - 1), (-1, last - 1), 0.6, colors.black),
     ]))
     story.append(table)
-    payments = (supabase.table("payments").select("amount,status")
+    payments = (supabase.table("payments").select("amount,status,payment_stage")
                 .eq("invoice_id", invoice["id"]).execute().data or [])
-    paid, remaining, state = payment_totals(total, payments)
+    paid, remaining, state = payment_totals(
+        total, invoice.get("advance_due"), payments
+    )
     story += [Spacer(1, 10), Paragraph(
         f"<b>Paid:</b> PKR {paid:,.2f}<br/>"
         f"<b>Remaining:</b> PKR {remaining:,.2f}<br/>"
