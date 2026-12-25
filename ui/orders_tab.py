@@ -559,11 +559,13 @@ class OrdersTab(QWidget):
         paid = invoice["advance_paid"] + invoice["balance_paid"]
         left = max(total - paid, 0)
         state = "PAID IN FULL" if left < 0.01 else "PARTIALLY PAID" if paid else "UNPAID"
+        customer_name = escape(str(order.get("customer_name") or "Valued Customer"))
         html = (
             "<html><body><h1>STEEL SOLUTIONS</h1>"
             f"<h2>Invoice #{int(invoice['id'])}</h2>"
+            f"<p>Dear {customer_name},</p>"
             f"<p>Order: {int(order['id'])}<br>Customer: "
-            f"{escape(str(order.get('customer_name') or ''))}<br>"
+            f"{customer_name}<br>"
             f"Product: {escape(str(order.get('product_name') or ''))}<br>"
             f"Quantity: {float(order['quantity_kg']):.3f} kg<br>"
             f"Rate: PKR {float(order['unit_price']):,.2f} / kg</p>"
@@ -572,7 +574,8 @@ class OrdersTab(QWidget):
             f"<tr><td>Paid (confirmed)</td><td>PKR {paid:,.2f}</td></tr>"
             f"<tr><td>Remaining</td><td>PKR {left:,.2f}</td></tr>"
             f"<tr><td>Status</td><td><b>{state}</b></td></tr>"
-            "</table><p>Bank transfer payments require admin confirmation. "
+            "</table><p>Thank you for choosing Steel Solutions. We appreciate your business.</p>"
+            "<p>Bank transfer payments require admin confirmation. "
             "Cash payments are confirmed by staff.</p></body></html>"
         )
         printer = QPrinter(QPrinter.HighResolution)

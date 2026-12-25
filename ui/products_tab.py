@@ -15,6 +15,11 @@ from ui.resizable_table import ResizableTableWidget
 COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_label", "Size"),
            ("grade", "Grade"), ("price_per_kg", "Price / kg"), ("stock_pieces", "Pieces"),
            ("stock_kg", "Stock (kg)")]
+CUSTOMER_COLUMNS = [
+    ("name", "Product"),
+    ("grade", "Grade"),
+    ("price_per_kg", "Price / kg"),
+]
 
 from ui.steel_art import tooltip
 
@@ -174,9 +179,10 @@ class ProductsTab(QWidget):
     def __init__(self, can_edit=False):
         super().__init__()
         self.can_edit = can_edit
+        columns = COLUMNS if can_edit else CUSTOMER_COLUMNS
         self.products = []
-        self.table = ResizableTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels([c[1] for c in COLUMNS])
+        self.table = ResizableTableWidget(0, len(columns))
+        self.table.setHorizontalHeaderLabels([column[1] for column in columns])
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
@@ -331,7 +337,9 @@ class ProductsTab(QWidget):
             return
         self.table.setRowCount(len(rows))
         for r, p in enumerate(rows):
-            for c, (key, _) in enumerate(COLUMNS):
+            for c, (key, _) in enumerate(
+                COLUMNS if self.can_edit else CUSTOMER_COLUMNS
+            ):
                 value = p.get(key)
                 item = QTableWidgetItem("" if value is None else str(value))
                 if key in ("price_per_kg", "stock_pieces", "stock_kg"):

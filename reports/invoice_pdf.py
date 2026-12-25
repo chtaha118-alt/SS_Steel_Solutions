@@ -5,6 +5,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from core.supabase_client import supabase
+from xml.sax.saxutils import escape
 
 
 def payment_totals(total, payments):
@@ -33,7 +34,15 @@ def build_invoice_pdf(invoice, path):
         Paragraph(f"Invoice # {invoice['id']} &nbsp;&nbsp; Date: "
                   f"{str(invoice.get('created_at', ''))[:10]}", styles["Normal"]),
         Spacer(1, 6),
-        Paragraph(f"<b>Customer:</b> {customer.get('name', '')}", styles["Normal"]),
+        Paragraph(
+            f"Dear {escape(str(customer.get('name') or 'Valued Customer'))},",
+            styles["Normal"],
+        ),
+        Spacer(1, 6),
+        Paragraph(
+            f"<b>Customer:</b> {escape(str(customer.get('name') or ''))}",
+            styles["Normal"],
+        ),
         Paragraph(f"<b>Phone:</b> {customer.get('phone') or '-'}", styles["Normal"]),
         Paragraph(f"<b>Address:</b> {customer.get('address') or '-'}", styles["Normal"]),
         Spacer(1, 12),
@@ -76,5 +85,8 @@ def build_invoice_pdf(invoice, path):
         f"<b>Paid:</b> PKR {paid:,.2f}<br/>"
         f"<b>Remaining:</b> PKR {remaining:,.2f}<br/>"
         f"<b>Status:</b> {state}", styles["Normal"])]
-    story += [Spacer(1, 18), Paragraph("Thank you for your business.", styles["Italic"])]
+    story += [Spacer(1, 18), Paragraph(
+        "Thank you for choosing Steel Solutions. We appreciate your business.",
+        styles["Italic"],
+    )]
     doc.build(story)
