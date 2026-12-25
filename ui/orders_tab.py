@@ -1,8 +1,9 @@
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
                                QPushButton, QMessageBox, QAbstractItemView,
                                QComboBox, QDoubleSpinBox, QLabel, QLineEdit, QFileDialog,
-                               QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QFormLayout)
-from PySide6.QtCore import Qt
+                               QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QFormLayout,
+                               QTabBar)
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter
 from html import escape
@@ -21,13 +22,44 @@ def payment_stage_for_order(status):
     return None
 
 
+# Admin order sections: (key, title, statuses shown; None means every order).
+ORDER_FILTERS = (
+    ("pending", "Pending", ("pending",)),
+    ("approved", "Approved", ("approved",)),
+    ("prepared", "Prepared", ("prepared",)),
+    ("delivered", "Delivered", ("delivered", "completed")),
+    ("closed", "Rejected / Cancelled", ("rejected", "cancelled")),
+    ("all", "All orders", None),
+)
+
+
+def filter_orders(rows, key):
+    statuses = next(item[2] for item in ORDER_FILTERS if item[0] == key)
+    if statuses is None:
+        return list(rows)
+    return [row for row in rows if row["status"] in statuses]
+
+
+def filter_for_status(status):
+    return next(
+        (key for key, _, statuses in ORDER_FILTERS if statuses and status in statuses),
+        "all",
+    )
+
+
 class OrdersTab(QWidget):
+    filter_changed = Signal(str)
+    orders_changed = Signal()
+    payments_requested = Signal()
+
     def __init__(self, user_id=None, admin=False, can_delete=False):
         super().__init__()
         self.user_id = user_id
         self.admin = admin
         self.can_delete = can_delete
         self.rows = []
+        self.all_rows = []
+        self.current_filter = "pending" if admin else "all"
 
         self.table = ResizableTableWidget(0, 9)
         headings = ["Order", "Customer", "Product", "Quantity (kg)", "Price / kg",
@@ -109,28 +141,46 @@ class OrdersTab(QWidget):
                 self.view_selected_customer_profile
             )
             action_bar.addWidget(self.view_customer_profile_button)
-            self.table.itemSelectionChanged.connect(
-                self.update_customer_profile_button
-            )
-            for label, action in [
-                ("Approve", self.approve_selected),
-                ("Reject", self.reject_selected),
-                ("Mark prepared", self.mark_prepared_selected),
-                ("Mark delivered", self.mark_delivered_selected),
+            open_payments = QPushButton("Open payments")
+            open_payments.clicked.connect(self.payments_requested.emit)
+            action_bar.addWidget(open_payments)
+            self.status_buttons = []
+            for label, action, status in [
+                ("Approve", self.approve_selected, "pending"),
+                ("Reject", self.reject_selected, "pending"),
+                ("Mark prepared", self.mark_prepared_selected, "approved"),
+                ("Mark delivered", self.mark_delivered_selected, "prepared"),
             ]:
                 button = QPushButton(label)
                 button.clicked.connect(action)
                 action_bar.addWidget(button)
+                self.status_buttons.append((button, status))
+            self.delete_button = None
             if can_delete:
-                delete = QPushButton("Delete order")
-                delete.clicked.connect(self.delete_selected_order)
-                action_bar.addWidget(delete)
+                self.delete_button = QPushButton("Delete order")
+                self.delete_button.clicked.connect(self.delete_selected_order)
+                action_bar.addWidget(self.delete_button)
+            self.table.itemSelectionChanged.connect(self.update_admin_buttons)
         else:
             cancel = QPushButton("Cancel pending order")
             cancel.clicked.connect(self.cancel_selected)
             action_bar.addWidget(cancel)
+        if admin:
+            self.filter_bar = QTabBar()
+            self.filter_bar.setExpanding(False)
+            self.filter_bar.setUsesScrollButtons(True)
+            for _, title, _ in ORDER_FILTERS:
+                self.filter_bar.addTab(title)
+            self.filter_bar.currentChanged.connect(
+                lambda index: self.set_filter(ORDER_FILTERS[index][0])
+            )
+            layout.addWidget(self.filter_bar)
         layout.addLayout(action_bar)
         layout.addWidget(self.table, 1)
+        if admin:
+            self.empty_note = QLabel()
+            self.empty_note.setObjectName("mutedText")
+            layout.addWidget(self.empty_note)
         self.refresh()
 
     def load_products(self):
@@ -156,12 +206,42 @@ class OrdersTab(QWidget):
     def refresh(self):
         try:
             if self.admin:
-                self.rows = orders.list_admin_orders()
+                rows = orders.list_admin_orders()
             else:
-                self.rows = orders.list_customer_orders(self.user_id)
+                rows = orders.list_customer_orders(self.user_id)
         except Exception as e:
             QMessageBox.warning(self, "Orders", f"Could not load orders:\n{e}")
             return
+        # self.rows still matches the table here, so the selection is read correctly.
+        self.all_rows = rows
+        self.render_rows()
+
+    def set_filter(self, key):
+        keys = [item[0] for item in ORDER_FILTERS]
+        if not self.admin or key not in keys:
+            return
+        changed = key != self.current_filter
+        self.current_filter = key
+        self.filter_bar.setCurrentIndex(keys.index(key))
+        if changed:
+            self.table.clearSelection()
+            self.render_rows()
+            self.filter_changed.emit(key)
+
+    def render_rows(self, select_id=None):
+        if select_id is None:
+            current = self.selected_order(silent=True)
+            select_id = current["id"] if current else None
+        # Clear first so a selection never jumps to a different order.
+        self.table.clearSelection()
+        if self.admin:
+            for index, (key, title, _) in enumerate(ORDER_FILTERS):
+                count = len(filter_orders(self.all_rows, key))
+                self.filter_bar.setTabText(index, f"{title} ({count})")
+            self.rows = filter_orders(self.all_rows, self.current_filter)
+            self.empty_note.setText("" if self.rows else "No orders in this section.")
+        else:
+            self.rows = self.all_rows
         self.table.setRowCount(len(self.rows))
         for row_index, order in enumerate(self.rows):
             quantity = float(order["quantity_kg"])
@@ -180,8 +260,43 @@ class OrdersTab(QWidget):
                 if column == 2:
                     item.setToolTip(tooltip(str(value)))
                 self.table.setItem(row_index, column, item)
-        if not self.admin:
+        for row_index, order in enumerate(self.rows):
+            if order["id"] == select_id:
+                self.table.selectRow(row_index)
+                break
+        if self.admin:
+            self.update_admin_buttons()
+        else:
             self.update_customer_payment_controls()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        # Pick up new customer orders and payments confirmed on other pages.
+        if self.admin:
+            self.refresh()
+
+    def update_admin_buttons(self):
+        order = self.selected_order(silent=True)
+        status = order["status"] if order else None
+        for button, required in self.status_buttons:
+            button.setEnabled(status == required)
+        if self.delete_button:
+            self.delete_button.setEnabled(
+                bool(order) and status not in ("delivered", "completed")
+            )
+        self.view_customer_profile_button.setEnabled(
+            bool(order and order.get("customer_id"))
+        )
+
+    def follow_order(self, order_id):
+        """Reload, then open the section the order moved to and select it."""
+        self.refresh()
+        order = next((row for row in self.all_rows if row["id"] == order_id), None)
+        if order:
+            if self.current_filter != "all":
+                self.set_filter(filter_for_status(order["status"]))
+            self.render_rows(select_id=order_id)
+        self.orders_changed.emit()
 
     @staticmethod
     def payment_progress(invoice):
@@ -208,12 +323,6 @@ class OrdersTab(QWidget):
                 QMessageBox.information(self, "Orders", "Select an order first.")
             return None
         return self.rows[selected[0].row()]
-
-    def update_customer_profile_button(self):
-        order = self.selected_order(silent=True)
-        self.view_customer_profile_button.setEnabled(
-            bool(order and order.get("customer_id"))
-        )
 
     def view_selected_customer_profile(self):
         order = self.selected_order()
@@ -272,7 +381,7 @@ class OrdersTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Could not approve order", str(e))
             return
-        self.refresh()
+        self.follow_order(order["id"])
 
     def reject_selected(self):
         order = self.selected_order()
@@ -283,7 +392,7 @@ class OrdersTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Could not reject order", str(e))
             return
-        self.refresh()
+        self.follow_order(order["id"])
 
     def mark_prepared_selected(self):
         order = self.selected_order()
@@ -294,7 +403,7 @@ class OrdersTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Could not mark order prepared", str(e))
             return
-        self.refresh()
+        self.follow_order(order["id"])
 
     def mark_delivered_selected(self):
         order = self.selected_order()
@@ -305,7 +414,7 @@ class OrdersTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Could not record delivery", str(e))
             return
-        self.refresh()
+        self.follow_order(order["id"])
 
     def delete_selected_order(self):
         order = self.selected_order()
@@ -324,12 +433,14 @@ class OrdersTab(QWidget):
         except orders.OrderReceiptCleanupError as error:
             QMessageBox.warning(self, "Order deleted; receipt cleanup failed", str(error))
             self.refresh()
+            self.orders_changed.emit()
             return
         except Exception as error:
             QMessageBox.warning(self, "Could not delete order", str(error))
             return
         QMessageBox.information(self, "Order deleted", f"Order #{order['id']} was deleted.")
         self.refresh()
+        self.orders_changed.emit()
 
     def confirm_order_deletion(self, order_id):
         dialog = QDialog(self)

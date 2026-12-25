@@ -22,3 +22,6 @@ dist/
 .env
 .env.*
 !.env.example
+# Customer invoices and Supabase CLI cache
+invoice-*.pdf
+supabase/.temp/

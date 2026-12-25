@@ -31,6 +31,12 @@ Older approvals reduced kg but not pieces. In the **Stock** tab, check each prod
 **Pieces** (and kg where an approved order was deleted earlier). Saving the correct values also
 resets the weight per piece used for later sales.
 
+## Orders (admin)
+
+Orders are split into Pending, Approved, Prepared, Delivered, Rejected / Cancelled and All orders.
+Open them from the sidebar or the tabs above the table. After an action, the panel follows the
+order to its new section.
+
 ## Stock rules
 
 - *Pieces* means whole pieces left. Selling part of a piece removes it from the whole-piece count.
