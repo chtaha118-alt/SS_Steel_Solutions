@@ -185,17 +185,12 @@ class Cart(QWidget):
         self.items = []
         self.truck = CargoTruck(interactive=False)
         self.product = QComboBox()
-        try:
-            for x in stock.list_products():
-                self.product.addItem(x["name"], x)
-        except Exception:
-            pass
         self.kg = QDoubleSpinBox(minimum=1, maximum=1_000_000, value=1000, suffix=" kg")
-        self.total = QLabel("Total: PKR 0")
+        self.total = QLabel("Cart: 0 items | Total: PKR 0")
         top, bottom = QHBoxLayout(), QHBoxLayout()
         top.addWidget(self.product, 1)
         top.addWidget(self.kg)
-        top.addWidget(button("Add to cart", self.add))
+        top.addWidget(button("Add selected product", self.add))
         bottom.addWidget(button("Remove selected", self.remove))
         bottom.addStretch()
         bottom.addWidget(self.total)
@@ -205,10 +200,53 @@ class Cart(QWidget):
         lay.addWidget(self.truck, 1)
         lay.addLayout(bottom)
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_products()
+
+    def refresh_products(self):
+        selected = self.product.currentData()
+        selected_id = selected.get("id") if selected else None
+        try:
+            products = stock.list_products()
+        except Exception as e:
+            QMessageBox.warning(self, "Cart", f"Could not load current products and rates:\n{e}")
+            return False
+
+        products_by_id = {product["id"]: product for product in products}
+        updated_items = []
+        for product, quantity in self.items:
+            latest = products_by_id.get(product["id"])
+            if latest is None:
+                QMessageBox.warning(
+                    self, "Cart", f"{product['name']} is no longer available. Remove it to continue."
+                )
+                return False
+            updated_items.append((latest, quantity))
+
+        self.product.clear()
+        for product in products:
+            self.product.addItem(product["name"], product)
+        self.items = updated_items
+        if selected_id is not None:
+            for index, product in enumerate(products):
+                if product["id"] == selected_id:
+                    self.product.setCurrentIndex(index)
+                    break
+        self.sync()
+        return True
+
     def add(self):
-        if self.product.currentData():
-            self.items.append((self.product.currentData(), self.kg.value()))
-            self.sync()
+        product = self.product.currentData()
+        if not product:
+            QMessageBox.information(self, "Cart", "No products are available to add.")
+            return
+        quantity = self.kg.value()
+        self.items.append((product, quantity))
+        self.sync()
+        self.total.setText(
+            f"Added {product['name']} ({quantity:,.3f} kg). {self.total.text()}"
+        )
 
     def remove(self):
         index = self.truck.items.currentRow()
@@ -218,7 +256,9 @@ class Cart(QWidget):
 
     def sync(self, scrap=None):
         rows = [(x["name"], kg, round(kg * float(x["price_per_kg"]), 2)) for x, kg in self.items]
-        self.total.setText(f"Total: PKR {sum(r[2] for r in rows):,.2f}")
+        self.total.setText(
+            f"Cart: {len(self.items)} items | Total: PKR {sum(r[2] for r in rows):,.2f}"
+        )
         self.truck.load_cart(
             [(x["name"], kg / 1000) for x, kg in self.items], scrap=scrap
         )
@@ -226,6 +266,8 @@ class Cart(QWidget):
     def place(self):
         if not self.items:
             QMessageBox.information(self, "Cart", "Add at least one item first.")
+            return
+        if not self.refresh_products():
             return
         items = [
             {"product_id": product["id"], "quantity_kg": kg}

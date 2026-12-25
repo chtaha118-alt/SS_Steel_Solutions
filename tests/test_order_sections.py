@@ -100,7 +100,14 @@ def test_cart_places_all_items_in_one_combined_order(monkeypatch):
     )
     monkeypatch.setattr("ui.portal.QMessageBox.information", lambda *args: None)
     cart = Cart()
-    cart.items = [(products[0], 5), (products[1], 2)]
+    assert cart.refresh_products()
+    cart.product.setCurrentIndex(0)
+    cart.kg.setValue(5)
+    cart.add()
+    cart.product.setCurrentIndex(1)
+    cart.kg.setValue(2)
+    cart.add()
+    assert cart.truck.items.count() == 2
 
     cart.place()
 
@@ -109,7 +116,7 @@ def test_cart_places_all_items_in_one_combined_order(monkeypatch):
         {"product_id": 12, "quantity_kg": 2},
     ]]
     assert cart.items == []
-    assert cart.total.text() == "Total: PKR 0.00"
+    assert cart.total.text() == "Cart: 0 items | Total: PKR 0.00"
     assert app
 
 
