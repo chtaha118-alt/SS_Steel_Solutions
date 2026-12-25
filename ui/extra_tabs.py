@@ -1,7 +1,8 @@
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QComboBox,
-    QLineEdit, QSpinBox, QDoubleSpinBox, QTableWidgetItem, QFileDialog, QMessageBox)
+    QLineEdit, QSpinBox, QDoubleSpinBox, QTableWidgetItem, QFileDialog, QMessageBox,
+    QAbstractItemView, QDialog, QDialogButtonBox, QFormLayout)
 from core import inward, ledger
 from core.stock import list_products
 from reports.excel_export import export
@@ -28,33 +29,76 @@ def guard(widget, action):
         QMessageBox.warning(widget, "Error", str(e))
         return False
 
-def inward_rows():
+def inward_rows(records=None):
+    if records is None:
+        records = inward.list_inward()
     return [(r["received_at"][:10], (r["products"] or {}).get("name", ""), r["supplier"], r["heat_number"],
              r["pieces"], float(r["weight_kg"]), float(r.get("purchase_rate") or 0))
-            for r in inward.list_inward()]
+            for r in records]
 
 INWARD = ["Date", "Product", "Supplier", "Heat no.", "Pieces", "Weight kg", "Purchase rate / kg"]
 LEDGER = ["Customer", "Billed Rs", "Paid Rs", "Balance Rs"]
+
+class InwardEditorDialog(QDialog):
+    def __init__(self, record, products, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Edit inward stock record")
+        self.product = QComboBox()
+        for product in products:
+            self.product.addItem(product["name"], product["id"])
+        self.product.setCurrentIndex(self.product.findData(record["product_id"]))
+        self.supplier = QLineEdit(record["supplier"] or "")
+        self.heat = QLineEdit(record["heat_number"] or "")
+        self.pieces = QSpinBox()
+        self.pieces.setRange(1, 1_000_000)
+        self.pieces.setValue(record["pieces"])
+        self.kg = QDoubleSpinBox()
+        self.kg.setRange(0.001, 10_000_000)
+        self.kg.setDecimals(3)
+        self.kg.setValue(float(record["weight_kg"]))
+        self.purchase_rate = QDoubleSpinBox()
+        self.purchase_rate.setRange(0.01, 10_000_000)
+        self.purchase_rate.setDecimals(2)
+        self.purchase_rate.setSuffix(" Rs/kg")
+        self.purchase_rate.setValue(float(record.get("purchase_rate") or 0))
+
+        form = QFormLayout(self)
+        form.setContentsMargins(20, 20, 20, 20)
+        for label, widget in [
+            ("Product", self.product), ("Supplier", self.supplier),
+            ("Heat number", self.heat), ("Pieces", self.pieces),
+            ("Weight (kg)", self.kg), ("Purchase rate", self.purchase_rate),
+        ]:
+            form.addRow(label, widget)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def values(self):
+        return (
+            self.product.currentData(), self.supplier.text(), self.heat.text(),
+            self.pieces.value(), self.kg.value(), self.purchase_rate.value(),
+        )
+
 
 class InwardTab(QWidget):
     def __init__(self):
         super().__init__()
         lay = QVBoxLayout(self)
-        self.product, self.supplier, self.heat = QComboBox(), QLineEdit(), QLineEdit()
-        self.supplier.setPlaceholderText("Supplier")
-        self.heat.setPlaceholderText("Heat number")
-        self.pieces = QSpinBox(maximum=1000000, suffix=" pcs")
-        self.kg = QDoubleSpinBox(maximum=10000000, suffix=" kg")
-        self.purchase_rate = QDoubleSpinBox(maximum=10000000, suffix=" Rs/kg")
-        self.purchase_rate.setDecimals(2)
-        button = QPushButton("Record receipt")
-        button.clicked.connect(self.save)
-        row = QHBoxLayout()
-        for w in (self.product, self.supplier, self.heat, self.pieces, self.kg,
-                  self.purchase_rate, button):
-            row.addWidget(w)
-        lay.addLayout(row)
+        self.records = []
+        actions = QHBoxLayout()
+        actions.addStretch()
+        edit = QPushButton("Edit selected")
+        edit.clicked.connect(self.edit_selected)
+        actions.addWidget(edit)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(lambda: guard(self, self.load))
+        actions.addWidget(refresh)
+        lay.addLayout(actions)
         self.table = table(INWARD)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         lay.addWidget(self.table)
 
     def showEvent(self, e):
@@ -62,19 +106,24 @@ class InwardTab(QWidget):
         guard(self, self.load)
 
     def load(self):
-        self.product.clear()
-        for p in list_products():
-            self.product.addItem(p["name"], p["id"])
-        fill(self.table, inward_rows())
+        self.records = inward.list_inward()
+        fill(self.table, inward_rows(self.records))
 
-    def save(self):
-        if guard(self, lambda: inward.record_receipt(
-                self.product.currentData(), self.supplier.text(), self.heat.text(),
-                self.pieces.value(), self.kg.value(), self.purchase_rate.value())):
-            self.pieces.setValue(0)
-            self.kg.setValue(0)
-            self.purchase_rate.setValue(0)
-            guard(self, self.load)
+    def edit_selected(self):
+        selected = self.table.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Edit inward stock", "Select a receipt first.")
+            return
+        record = self.records[selected[0].row()]
+        try:
+            dialog = InwardEditorDialog(record, list_products(), self)
+            if dialog.exec() != QDialog.Accepted:
+                return
+            inward.update_receipt(record["id"], *dialog.values())
+        except Exception as e:
+            QMessageBox.warning(self, "Could not update inward record", str(e))
+            return
+        guard(self, self.load)
 
 class LedgerTab(QWidget):
     def __init__(self):

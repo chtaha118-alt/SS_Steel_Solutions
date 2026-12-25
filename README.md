@@ -19,8 +19,10 @@ Tests: `python -m pytest -q`
 
 Run these in the Supabase SQL Editor.
 
-- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then `database/step18_inward_purchase_rate.sql`.
-- **New project:** run `database/schema.sql`, then `step2` to `step18` in number order, then `supabase/feedback.sql`.
+- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then steps 18 and 19 in order.
+- **Existing project (already up to step17):** run steps 18 and 19 in order.
+- **Existing project (already up to step18):** run `database/step19_stock_inward_receipts.sql`.
+- **New project:** run `database/schema.sql`, then `step2` to `step19` in number order, then `supabase/feedback.sql`.
 
 The first admin is set by hand (see the comment at the top of `step3_order_and_admin_accounts.sql`).
 Later admins apply from **Admin Access** in the customer portal and are approved in **Admin Applications**.
@@ -41,6 +43,8 @@ order to its new section.
 
 - The **INWARD STOCK** panel records supplier receipts and purchase rates; it does not change
   inventory quantities. Update pieces and weight in **Stock**.
+- Adding a product with opening stock records its initial receipt automatically. Supplier, heat
+  number, and purchase rate are required; editing the product later does not add another receipt.
 - *Pieces* means whole pieces left. Selling part of a piece removes it from the whole-piece count.
 - A cutting job removes whole rods from stock. Offcuts of 1 m or more are listed as leftovers;
   shorter ones go to Scrap. Do not save a cutting job for material already deducted by an

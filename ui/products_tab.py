@@ -231,7 +231,10 @@ class ProductsTab(QWidget):
             page_titles.setSpacing(3)
             page_title = QLabel("Add stock product")
             page_title.setObjectName("sectionTitle")
-            page_description = QLabel("Enter the product details, dimensions, and opening stock.")
+            page_description = QLabel(
+                "Opening stock creates an inward receipt; supplier, heat number, and "
+                "purchase rate are required."
+            )
             page_description.setObjectName("mutedText")
             page_titles.addWidget(page_title)
             page_titles.addWidget(page_description)
@@ -276,6 +279,14 @@ class ProductsTab(QWidget):
         self.f_grade = QLineEdit()
         self.f_price = QDoubleSpinBox()
         self.f_price.setRange(0, 10_000_000)
+        self.f_supplier = QLineEdit()
+        self.f_supplier.setPlaceholderText("Supplier name")
+        self.f_heat = QLineEdit()
+        self.f_heat.setPlaceholderText("Heat number")
+        self.f_purchase_rate = QDoubleSpinBox()
+        self.f_purchase_rate.setRange(0, 10_000_000)
+        self.f_purchase_rate.setDecimals(2)
+        self.f_purchase_rate.setSuffix(" Rs/kg")
         self.f_pieces = QSpinBox()
         self.f_pieces.setRange(0, 10_000_000)
         self.f_kg = QDoubleSpinBox()
@@ -284,7 +295,10 @@ class ProductsTab(QWidget):
         for label, w in [("Name", self.f_name), ("Category", self.f_cat),
                          ("Dimensions", self.f_dimensions_widget),
                          ("Grade", self.f_grade), ("Price per kg", self.f_price),
-                         ("Pieces in stock", self.f_pieces), ("Stock (kg)", self.f_kg)]:
+                         ("Pieces in stock", self.f_pieces), ("Stock (kg)", self.f_kg),
+                         ("Inward supplier (required)", self.f_supplier),
+                         ("Heat number (required)", self.f_heat),
+                         ("Purchase rate (required)", self.f_purchase_rate)]:
             form.addRow(label, w)
         self.f_cat.currentTextChanged.connect(self.build_add_dimension_fields)
         self.build_add_dimension_fields(self.f_cat.currentText())
@@ -368,7 +382,9 @@ class ProductsTab(QWidget):
         try:
             stock.add_product(self.f_name.text(), self.f_cat.currentText(), self.add_dimension_size_label(),
                               self.f_grade.text(), self.f_price.value(),
-                              self.f_pieces.value(), self.f_kg.value())
+                              self.f_pieces.value(), self.f_kg.value(),
+                              self.f_supplier.text(), self.f_heat.text(),
+                              self.f_purchase_rate.value())
         except Exception as e:
             QMessageBox.warning(self, "Could not add product", str(e))
             return
@@ -376,5 +392,8 @@ class ProductsTab(QWidget):
         for field in self.f_dimension_inputs.values():
             field.setValue(0)
         self.f_grade.clear()
+        self.f_supplier.clear()
+        self.f_heat.clear()
+        self.f_purchase_rate.setValue(0)
         self.refresh()
         self.show_stock_page()
