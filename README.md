@@ -19,10 +19,11 @@ Tests: `python -m pytest -q`
 
 Run these in the Supabase SQL Editor.
 
-- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then steps 18 and 19 in order.
-- **Existing project (already up to step17):** run steps 18 and 19 in order.
-- **Existing project (already up to step18):** run `database/step19_stock_inward_receipts.sql`.
-- **New project:** run `database/schema.sql`, then `step2` to `step19` in number order, then `supabase/feedback.sql`.
+- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then steps 18 to 20 in order.
+- **Existing project (already up to step17):** run steps 18 to 20 in order.
+- **Existing project (already up to step18):** run steps 19 and 20 in order.
+- **Existing project (already up to step19):** run `database/step20_combined_cart_orders.sql`.
+- **New project:** run `database/schema.sql`, then `step2` to `step20` in number order, then `supabase/feedback.sql`.
 
 The first admin is set by hand (see the comment at the top of `step3_order_and_admin_accounts.sql`).
 Later admins apply from **Admin Access** in the customer portal and are approved in **Admin Applications**.
@@ -49,3 +50,5 @@ order to its new section.
 - A cutting job removes whole rods from stock. Offcuts of 1 m or more are listed as leftovers;
   shorter ones go to Scrap. Do not save a cutting job for material already deducted by an
   approved order or a manual invoice, or it will be deducted twice.
+- A customer cart is submitted as one order with multiple product lines. Approving it deducts
+  each line from stock and creates one invoice for the combined amount.

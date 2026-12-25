@@ -153,12 +153,26 @@ class Dashboard(QWidget):
 
     def reorder(self):
         o = self.selected()
-        if not o or QMessageBox.question(
-                self, "Reorder", f"Order {o.get('product_name')} ({o['quantity_kg']} kg) again?"
+        if not o:
+            return
+        items = o.get("items") or ([{
+            "product_id": o.get("product_id"),
+            "quantity_kg": o.get("quantity_kg"),
+        }] if o.get("product_id") else [])
+        if not items:
+            QMessageBox.warning(self, "Reorder", "This order has no item details to reorder.")
+            return
+        description = "\n".join(
+            f"{item.get('product_name', 'Product')}: "
+            f"{float(item['quantity_kg']):,.3f} kg"
+            for item in items
+        )
+        if QMessageBox.question(
+                self, "Reorder", f"Place these items again?\n\n{description}"
         ) != QMessageBox.Yes:
             return
         try:
-            orders.place_order(o["product_id"], o["quantity_kg"])
+            orders.place_cart_order(items)
         except Exception as e:
             QMessageBox.warning(self, "Reorder", str(e))
             return
@@ -185,7 +199,7 @@ class Cart(QWidget):
         bottom.addWidget(button("Remove selected", self.remove))
         bottom.addStretch()
         bottom.addWidget(self.total)
-        bottom.addWidget(button("Place all orders", self.place))
+        bottom.addWidget(button("Place combined order", self.place))
         lay = QVBoxLayout(self)
         lay.addLayout(top)
         lay.addWidget(self.truck, 1)
@@ -210,18 +224,26 @@ class Cart(QWidget):
         )
 
     def place(self):
-        placed, error = 0, None
-        for x, kg in list(self.items):
-            try:
-                orders.place_order(x["id"], kg)
-            except Exception as e:
-                error = e
-                break
-            self.items.pop(0)
-            placed += 1
+        if not self.items:
+            QMessageBox.information(self, "Cart", "Add at least one item first.")
+            return
+        items = [
+            {"product_id": product["id"], "quantity_kg": kg}
+            for product, kg in self.items
+        ]
+        try:
+            order_id = orders.place_cart_order(items)
+        except Exception as e:
+            QMessageBox.warning(self, "Could not place order", str(e))
+            return
+        self.items.clear()
         self.sync()
-        QMessageBox.information(self, "Cart", f"{placed} order(s) placed."
-                                + (f"\nStopped: {error}" if error else ""))
+        order_reference = f" #{order_id}" if order_id else ""
+        QMessageBox.information(
+            self, "Order placed",
+            f"One combined order{order_reference} was placed "
+            "for admin approval.",
+        )
 
 
 class OrderHistory(QWidget):

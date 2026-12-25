@@ -44,20 +44,26 @@ def list_pending_payments():
         .in_("id", invoice_ids).execute().data
     )
     invoice_by_id = {row["id"]: row for row in invoices}
-    order_ids = sorted({row["order_id"] for row in invoices if row.get("order_id") is not None})
-    order_rows = (
-        supabase.table("orders").select("id,product_id,quantity_kg")
-        .in_("id", order_ids).execute().data
-        if order_ids else []
+    invoice_items = (
+        supabase.table("invoice_items").select("invoice_id,product_id")
+        .in_("invoice_id", invoice_ids).execute().data
     )
-    order_by_id = {row["id"]: row for row in order_rows}
-    product_ids = sorted({row["product_id"] for row in order_rows})
+    product_ids = sorted({
+        row["product_id"] for row in invoice_items if row.get("product_id") is not None
+    })
     product_rows = (
         supabase.table("products").select("id,name")
         .in_("id", product_ids).execute().data
         if product_ids else []
     )
     product_by_id = {row["id"]: row["name"] for row in product_rows}
+    products_by_invoice = {}
+    for item in invoice_items:
+        product_name = product_by_id.get(item["product_id"])
+        if product_name and product_name not in products_by_invoice.setdefault(
+            item["invoice_id"], []
+        ):
+            products_by_invoice[item["invoice_id"]].append(product_name)
     customer_ids = sorted({row["customer_id"] for row in invoices})
     customer_rows = (
         supabase.table("customers").select("id,name")
@@ -69,12 +75,11 @@ def list_pending_payments():
     result = []
     for payment in rows:
         invoice = invoice_by_id.get(payment["invoice_id"], {})
-        order = order_by_id.get(invoice.get("order_id"), {})
         result.append({
             **payment,
             "order_id": invoice.get("order_id"),
             "invoice_total": invoice.get("total"),
-            "product_name": product_by_id.get(order.get("product_id"), ""),
+            "product_name": ", ".join(products_by_invoice.get(invoice.get("id"), [])),
             "customer_name": customer_by_id.get(invoice.get("customer_id"), ""),
         })
     return result

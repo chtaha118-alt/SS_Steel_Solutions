@@ -162,6 +162,16 @@ create table if not exists orders (
   created_at timestamptz default now()
 );
 
+create table if not exists order_items (
+  id bigint generated always as identity primary key,
+  order_id bigint not null references orders(id) on delete cascade,
+  product_id bigint not null references products(id),
+  quantity_kg numeric(12,3) not null check (quantity_kg > 0),
+  unit_price numeric(10,2) not null check (unit_price >= 0),
+  created_at timestamptz not null default now()
+);
+create index if not exists order_items_order_id_idx on order_items(order_id);
+
 create table if not exists admin_applications (
   user_id uuid primary key references auth.users(id) on delete cascade,
   email text not null,
@@ -214,6 +224,7 @@ alter table leftovers enable row level security;
 alter table scrap enable row level security;
 alter table customers enable row level security;
 alter table orders enable row level security;
+alter table order_items enable row level security;
 alter table invoices enable row level security;
 alter table invoice_items enable row level security;
 alter table payments enable row level security;
@@ -251,3 +262,12 @@ create policy "customer own orders read" on orders for select to authenticated
 create policy "customer place order" on orders for insert to authenticated
   with check (customer_id in (select id from customers where user_id = auth.uid()));
 create policy "staff update orders" on orders for update to authenticated using (is_staff());
+create policy "order items read" on order_items for select to authenticated using (
+  is_staff() or exists (
+    select 1
+    from orders o join customers c on c.id = o.customer_id
+    where o.id = order_items.order_id and c.user_id = auth.uid()
+  )
+);
+revoke insert, update, delete on order_items from anon, authenticated;
+grant select on order_items to authenticated;

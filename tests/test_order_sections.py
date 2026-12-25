@@ -16,6 +16,7 @@ sys.modules.setdefault("core.supabase_client", fake)
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from core import orders  # noqa: E402
+from ui.portal import Cart  # noqa: E402
 from ui.orders_tab import OrdersTab, filter_orders  # noqa: E402
 
 STATUSES = ("pending", "approved", "prepared", "delivered",
@@ -84,3 +85,78 @@ def test_refresh_keeps_the_same_order_selected(monkeypatch, admin):
 
     assert tab.selected_order()["id"] == 1
     assert app
+
+
+def test_cart_places_all_items_in_one_combined_order(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    products = [
+        {"id": 11, "name": "Rebar", "price_per_kg": 100},
+        {"id": 12, "name": "Sheet", "price_per_kg": 200},
+    ]
+    placed = []
+    monkeypatch.setattr("core.stock.list_products", lambda: products)
+    monkeypatch.setattr(
+        orders, "place_cart_order", lambda items: placed.append(items) or 42
+    )
+    monkeypatch.setattr("ui.portal.QMessageBox.information", lambda *args: None)
+    cart = Cart()
+    cart.items = [(products[0], 5), (products[1], 2)]
+
+    cart.place()
+
+    assert placed == [[
+        {"product_id": 11, "quantity_kg": 5},
+        {"product_id": 12, "quantity_kg": 2},
+    ]]
+    assert cart.items == []
+    assert cart.total.text() == "Total: PKR 0.00"
+    assert app
+
+
+def test_place_cart_order_sends_all_lines_in_one_rpc(monkeypatch):
+    client = MagicMock()
+    client.rpc.return_value.execute.return_value.data = 42
+    monkeypatch.setattr(orders, "supabase", client)
+
+    result = orders.place_cart_order([
+        {"product_id": 11, "quantity_kg": 5},
+        {"product_id": 12, "quantity_kg": 2},
+    ])
+
+    assert result == 42
+    client.rpc.assert_called_once_with("place_cart_order", {
+        "p_items": [
+            {"product_id": 11, "quantity_kg": 5.0},
+            {"product_id": 12, "quantity_kg": 2.0},
+        ],
+    })
+
+
+def test_order_summary_keeps_multiple_products_under_one_order(monkeypatch):
+    order_items = MagicMock()
+    order_items.select.return_value = order_items
+    order_items.in_.return_value = order_items
+    order_items.order.return_value = order_items
+    order_items.execute.return_value.data = [
+        {"order_id": 42, "product_id": 11, "quantity_kg": 5, "unit_price": 100},
+        {"order_id": 42, "product_id": 12, "quantity_kg": 2, "unit_price": 200},
+    ]
+    products = MagicMock()
+    products.select.return_value = products
+    products.in_.return_value = products
+    products.execute.return_value.data = [
+        {"id": 11, "name": "Rebar"},
+        {"id": 12, "name": "Sheet"},
+    ]
+    client = MagicMock()
+    client.table.side_effect = [order_items, products]
+    monkeypatch.setattr(orders, "supabase", client)
+
+    summary = orders._with_order_items([{
+        "id": 42, "product_id": None, "quantity_kg": 7, "unit_price": 128.57,
+    }])[0]
+
+    assert summary["product_name"] == "Rebar (5.000 kg), Sheet (2.000 kg)"
+    assert summary["quantity_kg"] == 7
+    assert summary["order_total"] == 900
+    assert len(summary["items"]) == 2

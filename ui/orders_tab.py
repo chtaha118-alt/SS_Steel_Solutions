@@ -244,13 +244,22 @@ class OrdersTab(QWidget):
             self.rows = self.all_rows
         self.table.setRowCount(len(self.rows))
         for row_index, order in enumerate(self.rows):
-            quantity = float(order["quantity_kg"])
-            price = float(order["unit_price"])
+            quantity = float(order.get("quantity_kg") or 0)
+            price = float(order.get("unit_price") or 0)
+            total = float(order.get("order_total", quantity * price))
             invoice = order.get("invoice")
             payment_text = self.payment_progress(invoice) if invoice else "Not invoiced"
+            line_items = order.get("items") or []
+            product_display = (
+                "\n".join(
+                    f"{item['product_name']} ({float(item['quantity_kg']):,.3f} kg)"
+                    for item in line_items
+                )
+                if line_items else order.get("product_name", "")
+            )
             values = [
-                order["id"], order.get("customer_name", ""), order.get("product_name", ""),
-                f"{quantity:.3f}", f"{price:.2f}", f"{quantity * price:.2f}",
+                order["id"], order.get("customer_name", ""), product_display,
+                f"{quantity:.3f}", f"{price:.2f}", f"{total:.2f}",
                 order["status"], payment_text, order.get("created_at", ""),
             ]
             for column, value in enumerate(values):
@@ -260,6 +269,8 @@ class OrdersTab(QWidget):
                 if column == 2:
                     item.setToolTip(tooltip(str(value)))
                 self.table.setItem(row_index, column, item)
+            if line_items:
+                self.table.setRowHeight(row_index, min(160, max(30, 22 * len(line_items))))
         for row_index, order in enumerate(self.rows):
             if order["id"] == select_id:
                 self.table.selectRow(row_index)
@@ -681,15 +692,31 @@ class OrdersTab(QWidget):
         else:
             state = "PARTIALLY PAID"
         customer_name = escape(str(order.get("customer_name") or "Valued Customer"))
+        items = order.get("items") or [{
+            "product_name": order.get("product_name") or "",
+            "quantity_kg": order.get("quantity_kg") or 0,
+            "unit_price": order.get("unit_price") or 0,
+            "total": order.get("order_total") or 0,
+        }]
+        item_rows = "".join(
+            "<tr>"
+            f"<td>{escape(str(item.get('product_name') or ''))}</td>"
+            f"<td>{float(item['quantity_kg']):,.3f} kg</td>"
+            f"<td>PKR {float(item['unit_price']):,.2f}</td>"
+            f"<td>PKR {float(item.get('total') or 0):,.2f}</td>"
+            "</tr>"
+            for item in items
+        )
         html = (
             "<html><body><h1>STEEL SOLUTIONS</h1>"
             f"<h2>Invoice #{int(invoice['id'])}</h2>"
             f"<p>Dear {customer_name},</p>"
             f"<p>Order: {int(order['id'])}<br>Customer: "
             f"{customer_name}<br>"
-            f"Product: {escape(str(order.get('product_name') or ''))}<br>"
-            f"Quantity: {float(order['quantity_kg']):.3f} kg<br>"
-            f"Rate: PKR {float(order['unit_price']):,.2f} / kg</p>"
+            f"Combined weight: {float(order['quantity_kg']):,.3f} kg</p>"
+            "<table width='100%' cellspacing='0' cellpadding='6' border='1'>"
+            "<tr><th>Product</th><th>Quantity</th><th>Rate</th><th>Line total</th></tr>"
+            f"{item_rows}</table><br>"
             "<table width='100%' cellspacing='0' cellpadding='6' border='1'>"
             f"<tr><td>Invoice total</td><td>PKR {total:,.2f}</td></tr>"
             f"<tr><td>Paid (confirmed)</td><td>PKR {paid:,.2f}</td></tr>"

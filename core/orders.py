@@ -4,20 +4,25 @@ from core.supabase_client import supabase
 
 
 def place_order(product_id, quantity_kg):
-    quantity_kg = float(quantity_kg)
-    if not math.isfinite(quantity_kg) or not 0 < quantity_kg <= 999_999_999.999:
-        raise ValueError("Order quantity must be between 0 and 999,999,999.999 kg.")
-    return supabase.rpc("place_order", {
-        "p_product_id": int(product_id),
-        "p_quantity_kg": quantity_kg,
-    }).execute().data
+    return place_cart_order([{"product_id": product_id, "quantity_kg": quantity_kg}])
 
 
-def _product_names():
-    return {
-        product["id"]: product["name"]
-        for product in supabase.table("products").select("id,name").execute().data
-    }
+def place_cart_order(items):
+    if not isinstance(items, (list, tuple)) or not items:
+        raise ValueError("Add at least one item to the cart.")
+    payload = []
+    for item in items:
+        try:
+            product_id = int(item["product_id"])
+            quantity_kg = float(item["quantity_kg"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError("Every cart item needs a product and quantity.") from error
+        if product_id <= 0:
+            raise ValueError("Choose a valid product for every cart item.")
+        if not math.isfinite(quantity_kg) or not 0 < quantity_kg <= 999_999_999.999:
+            raise ValueError("Order quantity must be between 0 and 999,999,999.999 kg.")
+        payload.append({"product_id": product_id, "quantity_kg": quantity_kg})
+    return supabase.rpc("place_cart_order", {"p_items": payload}).execute().data
 
 
 def list_customer_orders(user_id):
@@ -33,28 +38,21 @@ def list_customer_orders(user_id):
         .in_("customer_id", list(customer_names))
         .order("created_at", desc=True).execute().data
     )
-    names = _product_names()
-    return _with_payment_summary(
-        [_with_product_name(
-            {**row, "customer_name": customer_names.get(row["customer_id"], "")}, names
-        )
-         for row in rows]
-    )
+    return _with_payment_summary([
+        {**row, "customer_name": customer_names.get(row["customer_id"], "")}
+        for row in _with_order_items(rows)
+    ])
 
 
 def list_admin_orders():
     rows = supabase.table("orders").select("*").order("created_at", desc=True).execute().data
-    names = _product_names()
     customers = {
         customer["id"]: customer
         for customer in supabase.table("customers").select("id,name,phone").execute().data
     }
     return _with_payment_summary([
-        _with_product_name(
-            {**row, "customer_name": customers.get(row["customer_id"], {}).get("name", "")},
-            names,
-        )
-        for row in rows
+        {**row, "customer_name": customers.get(row["customer_id"], {}).get("name", "")}
+        for row in _with_order_items(rows)
     ])
 
 
@@ -106,8 +104,74 @@ def save_customer_profile(full_name, address, phone):
     }).execute()
 
 
-def _with_product_name(row, names):
-    return {**row, "product_name": names.get(row["product_id"], "Unknown product")}
+def _with_order_items(rows):
+    if not rows:
+        return rows
+    order_ids = [row["id"] for row in rows]
+    items = (
+        supabase.table("order_items")
+        .select("order_id,product_id,quantity_kg,unit_price")
+        .in_("order_id", order_ids)
+        .order("id")
+        .execute()
+        .data
+    )
+    product_ids = sorted(
+        {item["product_id"] for item in items}
+        | {row["product_id"] for row in rows if row.get("product_id") is not None}
+    )
+    names = {
+        product["id"]: product["name"]
+        for product in (
+            supabase.table("products").select("id,name").in_("id", product_ids).execute().data
+            if product_ids else []
+        )
+    }
+    items_by_order = {}
+    for item in items:
+        quantity = float(item["quantity_kg"])
+        rate = float(item["unit_price"])
+        item = {
+            **item,
+            "product_name": names.get(item["product_id"], "Unknown product"),
+            "quantity_kg": quantity,
+            "unit_price": rate,
+            "total": round(quantity * rate, 2),
+        }
+        items_by_order.setdefault(item["order_id"], []).append(item)
+
+    enriched = []
+    for row in rows:
+        order_items = items_by_order.get(row["id"], [])
+        if not order_items and row.get("product_id"):
+            quantity = float(row["quantity_kg"])
+            rate = float(row["unit_price"])
+            order_items = [{
+                "product_id": row["product_id"],
+                "product_name": names.get(row["product_id"], "Unknown product"),
+                "quantity_kg": quantity,
+                "unit_price": rate,
+                "total": round(quantity * rate, 2),
+            }]
+        total_quantity = sum(item["quantity_kg"] for item in order_items)
+        total_amount = round(sum(item["total"] for item in order_items), 2)
+        product_summary = ", ".join(
+            f"{item['product_name']} ({item['quantity_kg']:,.3f} kg)"
+            for item in order_items
+        )
+        product_ids_for_order = {item["product_id"] for item in order_items}
+        enriched.append({
+            **row,
+            "items": order_items,
+            "product_id": next(iter(product_ids_for_order)) if len(product_ids_for_order) == 1 else None,
+            "product_name": product_summary or "Unknown product",
+            "quantity_kg": total_quantity if order_items else float(row["quantity_kg"]),
+            "unit_price": total_amount / total_quantity if total_quantity else float(row["unit_price"]),
+            "order_total": total_amount if order_items else round(
+                float(row["quantity_kg"]) * float(row["unit_price"]), 2
+            ),
+        })
+    return enriched
 
 
 def cancel_order(order_id):
