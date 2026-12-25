@@ -30,9 +30,10 @@ def guard(widget, action):
 
 def inward_rows():
     return [(r["received_at"][:10], (r["products"] or {}).get("name", ""), r["supplier"], r["heat_number"],
-             r["pieces"], float(r["weight_kg"])) for r in inward.list_inward()]
+             r["pieces"], float(r["weight_kg"]), float(r.get("purchase_rate") or 0))
+            for r in inward.list_inward()]
 
-INWARD = ["Date", "Product", "Supplier", "Heat no.", "Pieces", "Weight kg"]
+INWARD = ["Date", "Product", "Supplier", "Heat no.", "Pieces", "Weight kg", "Purchase rate / kg"]
 LEDGER = ["Customer", "Billed Rs", "Paid Rs", "Balance Rs"]
 
 class InwardTab(QWidget):
@@ -44,10 +45,13 @@ class InwardTab(QWidget):
         self.heat.setPlaceholderText("Heat number")
         self.pieces = QSpinBox(maximum=1000000, suffix=" pcs")
         self.kg = QDoubleSpinBox(maximum=10000000, suffix=" kg")
-        button = QPushButton("Receive stock")
+        self.purchase_rate = QDoubleSpinBox(maximum=10000000, suffix=" Rs/kg")
+        self.purchase_rate.setDecimals(2)
+        button = QPushButton("Record receipt")
         button.clicked.connect(self.save)
         row = QHBoxLayout()
-        for w in (self.product, self.supplier, self.heat, self.pieces, self.kg, button):
+        for w in (self.product, self.supplier, self.heat, self.pieces, self.kg,
+                  self.purchase_rate, button):
             row.addWidget(w)
         lay.addLayout(row)
         self.table = table(INWARD)
@@ -64,10 +68,12 @@ class InwardTab(QWidget):
         fill(self.table, inward_rows())
 
     def save(self):
-        if guard(self, lambda: inward.receive_stock(self.product.currentData(), self.supplier.text(),
-                 self.heat.text(), self.pieces.value(), self.kg.value())):
+        if guard(self, lambda: inward.record_receipt(
+                self.product.currentData(), self.supplier.text(), self.heat.text(),
+                self.pieces.value(), self.kg.value(), self.purchase_rate.value())):
             self.pieces.setValue(0)
             self.kg.setValue(0)
+            self.purchase_rate.setValue(0)
             guard(self, self.load)
 
 class LedgerTab(QWidget):
@@ -125,5 +131,5 @@ class ReportsTab(QWidget):
         if path and guard(self, lambda: export(path, {
                 "Stock": (["Product", "Pieces", "Weight kg"],
                           [(p["name"], p["stock_pieces"], float(p["stock_kg"])) for p in list_products()]),
-                "Inward": (INWARD, inward_rows()), "Ledger": (LEDGER, ledger.ledger())})):
+                "INWARD STOCK": (INWARD, inward_rows()), "Ledger": (LEDGER, ledger.ledger())})):
             QMessageBox.information(self, "Report", "Report saved.")

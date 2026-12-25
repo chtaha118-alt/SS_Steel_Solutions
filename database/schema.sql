@@ -54,6 +54,7 @@ create table if not exists inward_stock (
   heat_number text,
   pieces int not null,
   weight_kg numeric(12,3) not null,
+  purchase_rate numeric(12,3) not null default 0,
   received_at timestamptz default now()
 );
 

@@ -77,7 +77,8 @@ class AdminWindow(QMainWindow):
         tabs.addTab(CalculatorLauncher(), "Weight Calculator")
         tabs.addTab(CargoTruck(), "Truck Planner")
         tabs.addTab(CuttingOptimizer(), "Cutting Optimizer")
-        tabs.addTab(InwardTab(), "Inward")
+        inward_page = InwardTab()
+        tabs.addTab(inward_page, "INWARD STOCK")
         tabs.addTab(LedgerTab(), "Ledger")
         tabs.addTab(ReportsTab(), "Reports")
         if user["role"] == "admin":
@@ -93,6 +94,8 @@ class AdminWindow(QMainWindow):
             "QTreeWidget::item{padding:9px 6px}"
             "QTreeWidget::item:selected{background:#22272e;color:#ff9a4d}"
         )
+        stock_tab_index = tabs.indexOf(stock_page)
+        inward_tab_index = tabs.indexOf(inward_page)
         invoice_tab_index = next(
             i for i in range(tabs.count()) if tabs.tabText(i) == "Invoices"
         )
@@ -100,10 +103,17 @@ class AdminWindow(QMainWindow):
         orders_tab_index = tabs.indexOf(orders_page)
         order_items = {}
         for i in range(tabs.count()):
+            if i == inward_tab_index:
+                continue
             label = tabs.tabText(i)
             item = QTreeWidgetItem([label])
             item.setData(0, Qt.UserRole, i)
             menu.addTopLevelItem(item)
+            if i == stock_tab_index:
+                child = QTreeWidgetItem(["INWARD STOCK"])
+                child.setData(0, Qt.UserRole, inward_tab_index)
+                item.addChild(child)
+                item.setExpanded(True)
             if i == invoice_tab_index:
                 for status in invoice_page.status_order:
                     child = QTreeWidgetItem([status])

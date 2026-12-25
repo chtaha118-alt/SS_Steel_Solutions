@@ -14,7 +14,7 @@ CATEGORIES = [
 ]
 
 def list_products():
-    return supabase.table("products").select("*").order("id").execute().data
+    return supabase.table("products").select("*").order("id", desc=True).execute().data
 
 
 def add_product(name, category, size_label, grade, price_per_kg, stock_pieces, stock_kg):
