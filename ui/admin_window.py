@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QTabWidget, QFrame,
+    QTabWidget, QFrame, QListWidget,
 )
 from PySide6.QtCore import Signal
 from ui.products_tab import ProductsTab
@@ -10,6 +10,10 @@ from ui.payments_tab import PaymentsTab
 from ui.theme import PORTAL_STYLESHEET
 from ui.invoices_tab import InvoicesTab
 from ui.scrap_tab import ScrapTab
+from ui.dashboard import Dashboard
+from ui.planners import TruckPlanner, CuttingOptimizer
+from ui.animations import fade_in
+from ui.extra_tabs import InwardTab, LedgerTab, ReportsTab
 
 
 class AdminWindow(QMainWindow):
@@ -49,18 +53,34 @@ class AdminWindow(QMainWindow):
         header_frame.setLayout(header)
 
         tabs = QTabWidget()
+        tabs.addTab(Dashboard(), "Dashboard")
         tabs.addTab(ProductsTab(can_edit=True), "Stock")
         tabs.addTab(OrdersTab(admin=True, can_delete=user["role"] == "admin"), "Orders")
         tabs.addTab(PaymentsTab(user), "Payments")
         tabs.addTab(InvoicesTab(user), "Invoices")
         tabs.addTab(ScrapTab(user), "Scrap")
         tabs.addTab(CalculatorWidget(), "Weight Calculator")
-        # Next steps: Inward, Cutting, Ledger, Reports
+        tabs.addTab(TruckPlanner(), "Truck Planner")
+        tabs.addTab(CuttingOptimizer(), "Cutting Optimizer")
+        tabs.addTab(InwardTab(), "Inward")
+        tabs.addTab(LedgerTab(), "Ledger")
+        tabs.addTab(ReportsTab(), "Reports")
+        tabs.tabBar().hide()
+        menu = QListWidget(fixedWidth=180)
+        menu.addItems([tabs.tabText(i) for i in range(tabs.count())])
+        menu.setStyleSheet("QListWidget{background:#0f1114;border:0}QListWidget::item{padding:11px}"
+                           "QListWidget::item:selected{background:#22272e;color:#ff9a4d}")
+        menu.setCurrentRow(0)
+        menu.currentRowChanged.connect(tabs.setCurrentIndex)
+        body = QHBoxLayout()
+        body.addWidget(menu)
+        body.addWidget(tabs, 1)
+        tabs.currentChanged.connect(lambda i: fade_in(tabs.widget(i)))
 
         root = QWidget()
         lay = QVBoxLayout(root)
         lay.setContentsMargins(22, 18, 22, 22)
         lay.setSpacing(14)
         lay.addWidget(header_frame)
-        lay.addWidget(tabs)
+        lay.addLayout(body)
         self.setCentralWidget(root)

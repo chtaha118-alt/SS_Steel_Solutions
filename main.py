@@ -4,7 +4,7 @@ from PySide6.QtCore import QTimer
 from core import auth
 from ui.login import LoginWindow
 from ui.admin_window import AdminWindow
-
+from ui.welcome import WelcomeScreen
 from ui.customer_window import CustomerWindow
 class AppController:
     def __init__(self):
