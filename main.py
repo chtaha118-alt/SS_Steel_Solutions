@@ -1,6 +1,5 @@
 import sys
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QTimer
 from core import auth
 from ui.login import LoginWindow
 from ui.admin_window import AdminWindow
@@ -23,18 +22,22 @@ class AppController:
         self.login.hide()
         self.welcome = WelcomeScreen(user.get("full_name"))
         self.welcome.show()
-        QTimer.singleShot(2500, lambda: self.open_portal(user))
+        self.welcome.accepted.connect(lambda: self.open_portal(user))
 
     def open_portal(self, user):
-        if self.welcome:
-            self.welcome.close()
-            self.welcome = None
         if user["role"] in ("admin", "staff"):
             self.main = AdminWindow(user)
         else:
             self.main = CustomerWindow(user)
         self.main.logout_requested.connect(self.on_logout)
         self.main.show()
+<<<<<<< HEAD
+=======
+        if self.welcome:
+            self.welcome.close()
+            self.welcome = None
+
+>>>>>>> a313e4e88ae7fe60897ba86a171c526b7d5bb807
     def on_logout(self):
         auth.logout()
         self.login.show()          # show login first so the app never has zero windows

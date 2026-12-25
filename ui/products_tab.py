@@ -13,6 +13,7 @@ COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_labe
            ("grade", "Grade"), ("price_per_kg", "Price / kg"), ("stock_pieces", "Pieces"),
            ("stock_kg", "Stock (kg)")]
 
+from ui.steel_art import tooltip
 
 class ProductEditorDialog(QDialog):
     def __init__(self, product, parent=None):
@@ -263,6 +264,8 @@ class ProductsTab(QWidget):
                 item = QTableWidgetItem("" if value is None else str(value))
                 if key in ("price_per_kg", "stock_pieces", "stock_kg"):
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if COLUMNS[c][0] == "name":
+                    item.setToolTip(tooltip(item.text()))
                 self.table.setItem(r, c, item)
 
     def edit_selected(self):

@@ -193,13 +193,13 @@ class LoginWindow(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("SS STEEL SOLUTIONS - Login")
+        self.setWindowTitle("STEEL SOLUTIONS - Login")
         self.setObjectName("LoginWindow")
         self.setFixedWidth(420)
         self.setMinimumHeight(460)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
-        title = QLabel("SS STEEL SOLUTIONS")
+        title = QLabel("STEEL SOLUTIONS")
         title.setObjectName("brandTitle")
         title.setAlignment(Qt.AlignCenter)
         title.setStyleSheet("padding: 10px;")

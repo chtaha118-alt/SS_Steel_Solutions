@@ -9,6 +9,7 @@ from html import escape
 from core import orders, payments, stock
 from ui.customer_profile import CustomerProfileDialog
 
+from ui.steel_art import tooltip
 
 class OrdersTab(QWidget):
     def __init__(self, user_id=None, admin=False, can_delete=False):
@@ -166,6 +167,8 @@ class OrdersTab(QWidget):
                 item = QTableWidgetItem(str(value))
                 if column in (0, 3, 4, 5):
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if column == 2:
+                    item.setToolTip(tooltip(str(value)))
                 self.table.setItem(row_index, column, item)
         if not self.admin:
             self.update_customer_payment_controls()
@@ -519,11 +522,18 @@ class OrdersTab(QWidget):
         )
         if not path:
             return
-        invoice = order["invoice"]
+        try:
+            invoice = orders._with_payment_summary([order])[0]["invoice"]
+        except Exception as e:
+            QMessageBox.warning(self, "Invoice", f"Could not load latest payments:\n{e}")
+            return
         total = float(invoice["total"])
+        paid = invoice["advance_paid"] + invoice["balance_paid"]
+        left = max(total - paid, 0)
+        state = "PAID IN FULL" if left < 0.01 else "PARTIALLY PAID" if paid else "UNPAID"
         advance = float(invoice["advance_due"])
         html = (
-            "<html><body><h1>SS STEEL SOLUTIONS</h1>"
+            "<html><body><h1>STEEL SOLUTIONS</h1>"
             f"<h2>Invoice #{int(invoice['id'])}</h2>"
             f"<p>Order: {int(order['id'])}<br>Customer: "
             f"{escape(str(order.get('customer_name') or ''))}<br>"
@@ -532,8 +542,10 @@ class OrdersTab(QWidget):
             f"Rate: PKR {float(order['unit_price']):,.2f} / kg</p>"
             "<table width='100%' cellspacing='0' cellpadding='6' border='1'>"
             f"<tr><td>Invoice total</td><td>PKR {total:,.2f}</td></tr>"
-            f"<tr><td>50% advance due</td><td>PKR {advance:,.2f}</td></tr>"
-            f"<tr><td>Balance due after order preparation</td><td>PKR {total - advance:,.2f}</td></tr>"
+            f"<tr><td>50% advance</td><td>PKR {advance:,.2f}</td></tr>"
+            f"<tr><td>Paid (confirmed)</td><td>PKR {paid:,.2f}</td></tr>"
+            f"<tr><td>Remaining</td><td>PKR {left:,.2f}</td></tr>"
+            f"<tr><td>Status</td><td><b>{state}</b></td></tr>"
             "</table><p>Bank transfer payments require admin confirmation. "
             "Cash payments are confirmed by staff.</p></body></html>"
         )
