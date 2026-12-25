@@ -96,6 +96,10 @@ class ScrapTab(QWidget):
         layout.addWidget(tabs)
         self.refresh()
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh()
+
     def update_total(self):
         total = self.sell_weight.value() * self.sell_rate.value()
         self.sell_total.setText(f"Total: PKR {total:,.2f}")

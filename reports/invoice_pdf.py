@@ -40,6 +40,11 @@ def payment_totals(total, advance_due, payments):
     return paid, remaining, status
 
 
+def _text(value, fallback="-"):
+    """Escape user-entered text so reportlab never reads it as markup."""
+    return escape(str(value or fallback)).replace("\n", "<br/>")
+
+
 def build_invoice_pdf(invoice, path):
     """invoice: dict from core.invoices.get_invoice(). Saves the PDF at path."""
     styles = getSampleStyleSheet()
@@ -52,16 +57,16 @@ def build_invoice_pdf(invoice, path):
                   f"{str(invoice.get('created_at', ''))[:10]}", styles["Normal"]),
         Spacer(1, 6),
         Paragraph(
-            f"Dear {escape(str(customer.get('name') or 'Valued Customer'))},",
+            f"Dear {_text(customer.get('name'), 'Valued Customer')},",
             styles["Normal"],
         ),
         Spacer(1, 6),
         Paragraph(
-            f"<b>Customer:</b> {escape(str(customer.get('name') or ''))}",
+            f"<b>Customer:</b> {_text(customer.get('name'))}",
             styles["Normal"],
         ),
-        Paragraph(f"<b>Phone:</b> {customer.get('phone') or '-'}", styles["Normal"]),
-        Paragraph(f"<b>Address:</b> {customer.get('address') or '-'}", styles["Normal"]),
+        Paragraph(f"<b>Phone:</b> {_text(customer.get('phone'))}", styles["Normal"]),
+        Paragraph(f"<b>Address:</b> {_text(customer.get('address'))}", styles["Normal"]),
         Spacer(1, 12),
     ]
 

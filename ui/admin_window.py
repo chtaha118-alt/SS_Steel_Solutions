@@ -16,6 +16,7 @@ from ui.scrap_tab import ScrapTab
 from ui.dashboard import Dashboard
 from ui.planners import TruckPlanner, CuttingOptimizer
 from ui.animations import fade_in
+from ui.admin_accounts import AdminAccountTab, AdminApplicationsTab
 from ui.extra_tabs import InwardTab, LedgerTab, ReportsTab
 
 
@@ -75,6 +76,9 @@ class AdminWindow(QMainWindow):
         tabs.addTab(InwardTab(), "Inward")
         tabs.addTab(LedgerTab(), "Ledger")
         tabs.addTab(ReportsTab(), "Reports")
+        if user["role"] == "admin":
+            tabs.addTab(AdminApplicationsTab(), "Admin Applications")
+            tabs.addTab(AdminAccountTab(user), "My Admin Account")
         tabs.tabBar().hide()
         menu = QTreeWidget()
         menu.setFixedWidth(210)

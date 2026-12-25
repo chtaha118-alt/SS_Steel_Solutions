@@ -122,6 +122,9 @@ class AdminApplicationsTab(QWidget):
         layout.addLayout(controls)
         layout.addWidget(self.table)
         layout.addWidget(QLabel("Review the submitted CNIC details outside the app before approval."))
+
+    def showEvent(self, event):
+        super().showEvent(event)
         self.refresh()
 
     def refresh(self):
@@ -142,6 +145,11 @@ class AdminApplicationsTab(QWidget):
             QMessageBox.information(self, "Applications", "Select an application first.")
             return
         application = self.rows[selected[0].row()]
+        if approve and QMessageBox.question(
+            self, "Approve admin",
+            f"Give {application['email']} full admin access?",
+        ) != QMessageBox.Yes:
+            return
         try:
             orders.review_admin_application(application["user_id"], approve)
         except Exception as e:

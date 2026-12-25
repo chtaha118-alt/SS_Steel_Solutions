@@ -1,11 +1,13 @@
 from PySide6.QtCore import Qt, QRectF
 from PySide6.QtGui import QPainter, QColor
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QLineEdit
-from core.cutting import plan_cuts
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QLineEdit,
+                               QComboBox, QMessageBox, QDoubleSpinBox, QAbstractItemView,
+                               QTableWidgetItem)
+from core import cutting_jobs
+from core.cutting import can_cut, plan_cuts, rod_length_m
 from ui.animations import animate
 from core.stock import list_products
-from core.supabase_client import supabase
-from PySide6.QtWidgets import QComboBox, QMessageBox
+from ui.resizable_table import ResizableTableWidget
 
 COLOURS = ["#ff7a1a", "#7aa2f7", "#5eead4", "#f4b740", "#c4a7ff"]
 BUNDLES = [("Rebar", 1.5), ("MS Sheet", 2.0), ("I-Beam", 2.5), ("Angle", 1.0), ("GI Pipe", 1.2)]
@@ -92,18 +94,18 @@ class TruckPlanner(QWidget):
 class Rods(QWidget):
     def __init__(self):
         super().__init__(minimumHeight=300)
-        self.rods, self.progress = [], 0.0
+        self.rods, self.progress, self.length = [], 0.0, 12.0
 
     def paintEvent(self, _):
         p = QPainter(self)
         p.setPen(Qt.NoPen)
-        scale = (self.width() - 10) / 12
+        scale = (self.width() - 10) / self.length
         for row, rod in enumerate(self.rods):
             y, x = row * 50 + 5, 0
             p.setBrush(QColor("#2c323a"))
-            p.drawRect(QRectF(0, y, 12 * scale, 40))
+            p.drawRect(QRectF(0, y, self.length * scale, 40))
             for piece in rod:
-                width = max(0, min(piece, self.progress - row * 12 - x)) * scale
+                width = max(0, min(piece, self.progress - row * self.length - x)) * scale
                 if width:
                     block(p, QRectF(x * scale, y, width - 2, 40), COLOURS[int(piece * 2) % 5], f"{piece:g} m")
                 x += piece
@@ -112,63 +114,145 @@ class CuttingOptimizer(QWidget):
     def __init__(self):
         super().__init__()
         lay = QVBoxLayout(self)
-        lay.addWidget(QLabel("Piece lengths in metres (stock rod is 12 m)"))
         self.input = QLineEdit("3, 4, 2.5, 3, 2.5, 1.5, 2, 2.5, 1.5")
         button = QPushButton("Make cutting plan")
         button.clicked.connect(self.run)
         self.result = QLabel("", styleSheet="font-size:18px;font-weight:700;color:#3ecf8e")
         self.view = Rods()
         self.product, self.pieces = QComboBox(), []
-        try:
-            for p in list_products():
-                if p["stock_pieces"] > 0:
-                    self.product.addItem(p["name"], float(p["stock_kg"]) / p["stock_pieces"])
-                    self.product.setItemData(self.product.count() - 1, p["id"], Qt.UserRole + 1)
-        except Exception:
-            pass
+        self.rod_length = QDoubleSpinBox(minimum=0.1, maximum=100, value=12, suffix=" m")
+        self.rod_length.setDecimals(3)
         save = QPushButton("Save cutting job")
         save.clicked.connect(self.save)
-        for w in (self.product, self.input, button, save, self.result, self.view):
+
+        rod_row = QHBoxLayout()
+        rod_row.addWidget(QLabel("Stock rod length"))
+        rod_row.addWidget(self.rod_length)
+        rod_row.addStretch()
+
+        self.leftovers, self.leftover_rows = ResizableTableWidget(0, 5), []
+        self.leftovers.setHorizontalHeaderLabels(["Job", "Product", "Length (m)", "Weight (kg)", "Date"])
+        self.leftovers.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.leftovers.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.leftovers.setMinimumHeight(180)
+        used = QPushButton("Mark selected leftover as used")
+        used.clicked.connect(self.mark_used)
+
+        lay.addWidget(self.product)
+        lay.addLayout(rod_row)
+        lay.addWidget(QLabel("Piece lengths in metres, separated by commas"))
+        for w in (self.input, button, save, self.result, self.view,
+                  QLabel("Reusable leftovers"), self.leftovers, used):
             lay.addWidget(w)
         lay.addStretch()
 
+        self.product.currentIndexChanged.connect(self.product_changed)
+        self.rod_length.valueChanged.connect(self.clear_plan)
+        self.input.textChanged.connect(self.clear_plan)
+        self.load_products()
+        self.load_leftovers()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.load_products()
+        self.load_leftovers()
+
+    def load_products(self):
+        """Reload the list, keeping the selected product and its plan if it is still there."""
+        try:
+            products = list_products()
+        except Exception as e:
+            self.result.setText(f"Could not load products: {e}")
+            return
+        current = self.product.currentData()
+        self.product.blockSignals(True)
+        self.product.clear()
+        for p in products:
+            if can_cut(p) and p["stock_pieces"] > 0:
+                self.product.addItem(f"{p['name']} ({p['stock_pieces']} in stock)", p)
+        index = next((i for i in range(self.product.count())
+                      if current and self.product.itemData(i)["id"] == current["id"]), None)
+        if index is not None:
+            self.product.setCurrentIndex(index)
+        self.product.blockSignals(False)
+        if index is None:
+            self.product_changed()
+
+    def product_changed(self):
+        product = self.product.currentData()
+        self.rod_length.setValue((rod_length_m(product) if product else None) or 12)
+        self.clear_plan()
+
+    def clear_plan(self):
+        """A plan is only valid for the inputs it was made from."""
+        self.pieces = []
+        self.view.rods = []
+        self.result.setText("")
+        self.view.update()
+
     def run(self):
+        rod = self.rod_length.value()
         try:
             pieces = [float(x) for x in self.input.text().split(",") if x.strip()]
-            after, before = plan_cuts(pieces), plan_cuts(pieces, optimise=False)
             if not pieces:
                 raise ValueError("Enter at least one length.")
+            after, before = plan_cuts(pieces, rod), plan_cuts(pieces, rod, optimise=False)
         except ValueError as e:
             self.result.setText(str(e))
             return
-        waste = lambda r: 100 * (1 - sum(pieces) / (12 * len(r)))
+        waste = lambda r: 100 * (1 - sum(pieces) / (rod * len(r)))
         self.result.setText(f"Rods: {len(before)} → {len(after)}    Waste: {waste(before):.0f}% → {waste(after):.0f}%")
         self.pieces = pieces
-        self.view.rods = after
+        self.view.rods, self.view.length = after, rod
         self.view.setMinimumHeight(len(after) * 50 + 10)
-        animate(self, len(after) * 12, self.step, 1800)
+        animate(self, len(after) * rod, self.step, 1800)
 
     def save(self):
-        kg, pid = self.product.currentData(), self.product.currentData(Qt.UserRole + 1)
-        if not self.pieces or not kg:
-            QMessageBox.warning(self, "Save", "Choose a 12 m product and make a plan first.")
+        product = self.product.currentData()
+        if not self.pieces or not product:
+            QMessageBox.warning(self, "Save", "Choose a product and make a plan first.")
             return
-        per_m, rods = kg / 12, self.view.rods
-        left = [12 - sum(r) for r in rods]
-        keep = [x for x in left if x >= 1]
+        rods = self.view.rods
+        question = (f"Take {len(rods)} rod(s) of {self.view.length:g} m from "
+                    f"{product['name']} stock and save this job?")
+        if QMessageBox.question(self, "Save cutting job", question) != QMessageBox.Yes:
+            return
         try:
-            supabase.table("cutting_jobs").insert({"product_id": pid, "input_pieces": len(rods),
-                "input_kg": round(len(rods) * kg, 3), "output_kg": round(sum(self.pieces) * per_m, 3),
-                "reusable_kg": round(sum(keep) * per_m, 3),
-                "scrap_kg": round((sum(left) - sum(keep)) * per_m, 3)}).execute()
-            if keep:
-                supabase.table("leftovers").insert([{"product_id": pid, "length_m": round(x, 3),
-                    "weight_kg": round(x * per_m, 3)} for x in keep]).execute()
+            cutting_jobs.save_job(product["id"], self.view.length, rods)
         except Exception as e:
-            QMessageBox.warning(self, "Error", str(e))
+            QMessageBox.warning(self, "Could not save cutting job", str(e))
             return
-        self.pieces = []
-        QMessageBox.information(self, "Saved", "Cutting job saved.")
+        self.clear_plan()
+        self.load_products()
+        self.load_leftovers()
+        QMessageBox.information(
+            self, "Saved", "Cutting job saved. Stock is updated and any waste is in the Scrap tab.")
+
+    def load_leftovers(self):
+        try:
+            self.leftover_rows = cutting_jobs.list_leftovers()
+        except Exception as e:
+            self.result.setText(f"Could not load leftovers: {e}")
+            return
+        self.leftovers.setRowCount(len(self.leftover_rows))
+        for r, row in enumerate(self.leftover_rows):
+            values = [row.get("cutting_job_id") or "-", (row.get("products") or {}).get("name", ""),
+                      f"{float(row['length_m']):g}", f"{float(row['weight_kg']):,.3f}",
+                      str(row.get("created_at") or "")[:10]]
+            for c, value in enumerate(values):
+                self.leftovers.setItem(r, c, QTableWidgetItem(str(value)))
+
+    def mark_used(self):
+        selected = self.leftovers.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.information(self, "Leftovers", "Select a leftover first.")
+            return
+        try:
+            cutting_jobs.mark_leftover_used(self.leftover_rows[selected[0].row()]["id"])
+        except Exception as e:
+            QMessageBox.warning(self, "Leftovers", str(e))
+            return
+        self.load_leftovers()
 
     def step(self, v):
         self.view.progress = v

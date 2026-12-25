@@ -2,11 +2,13 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QFileDialog,
                                QHBoxLayout, QLabel, QMessageBox, QPushButton,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QTableWidgetItem, QVBoxLayout, QWidget, QDialog,
+                               QInputDialog)
 
 from core import invoices
 from reports.invoice_pdf import build_invoice_pdf
 from ui.resizable_table import ResizableTableWidget
+from ui.manual_invoice import ManualInvoiceDialog
 
 
 def _table(headers):
@@ -39,6 +41,12 @@ class InvoicesTab(QWidget):
         refresh.clicked.connect(self.refresh_list)
         self.pdf = QPushButton("Save PDF")
         self.pdf.clicked.connect(self.save_pdf)
+        new_invoice = QPushButton("New manual invoice")
+        new_invoice.clicked.connect(self.new_manual_invoice)
+        record = QPushButton("Record payment")
+        record.clicked.connect(self.record_payment)
+        controls.addWidget(new_invoice)
+        controls.addWidget(record)
         controls.addWidget(refresh)
         controls.addWidget(self.pdf)
         controls.addStretch()
@@ -105,6 +113,52 @@ class InvoicesTab(QWidget):
                     item.setForeground(icon_color)
                     item.setTextAlignment(Qt.AlignCenter)
                 self.list_table.setItem(row_index, column, item)
+
+    def new_manual_invoice(self):
+        try:
+            dialog = ManualInvoiceDialog(self)
+        except Exception as e:
+            QMessageBox.warning(self, "Manual invoice", f"Could not load form data:\n{e}")
+            return
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.refresh_list()
+        QMessageBox.information(
+            self, "Manual invoice",
+            f"Invoice #{dialog.invoice_id} created. Find it under its payment status to save the PDF.")
+
+    def record_payment(self):
+        selected = self.list_table.selectionModel().selectedRows()
+        rows = getattr(self.list_table, "_invoice_rows", [])
+        if not selected or selected[0].row() >= len(rows):
+            QMessageBox.information(self, "Invoices", "Select an invoice first.")
+            return
+        invoice = rows[selected[0].row()]
+        if invoice.get("order_id"):
+            QMessageBox.information(
+                self, "Record payment",
+                "This invoice belongs to an online order. Use the Payments tab for it.")
+            return
+        if invoice["remaining"] < 0.01:
+            QMessageBox.information(self, "Record payment", "This invoice is already paid.")
+            return
+        amount, ok = QInputDialog.getDouble(
+            self, "Record payment", f"Amount received for invoice #{invoice['id']} (PKR)",
+            invoice["remaining"], 0.01, invoice["remaining"], 2)
+        if not ok:
+            return
+        method, ok = QInputDialog.getItem(
+            self, "Record payment", "Method", ["Cash", "Bank transfer"], 0, False)
+        if not ok:
+            return
+        try:
+            invoices.record_payment(
+                invoice["id"], round(amount, 2),
+                "cash" if method == "Cash" else "bank_transfer")
+        except Exception as e:
+            QMessageBox.warning(self, "Could not record payment", str(e))
+            return
+        self.refresh_list()
 
     def save_pdf(self):
         selected = self.list_table.selectionModel().selectedRows()

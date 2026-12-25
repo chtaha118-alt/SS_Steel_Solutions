@@ -1,4 +1,6 @@
 {
     "python.terminal.useEnvFile": true,
-    "python-envs.defaultEnvManager": "ms-python.python:venv"
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}/SS_Steel_Solutions-main/.venv/Lib/site-packages"
+    ]
 }

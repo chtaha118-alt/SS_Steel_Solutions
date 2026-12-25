@@ -4,7 +4,7 @@ from core.supabase_client import supabase
 
 def list_invoices(limit=200):
     invoices = (supabase.table("invoices")
-            .select("id,total,created_at,customers(name)")
+            .select("id,order_id,total,created_at,customers(name)")
             .order("id", desc=True).limit(limit).execute().data or [])
     if not invoices:
         return []
@@ -49,6 +49,37 @@ def list_invoices(limit=200):
             "status": status,
         })
     return result
+
+
+def list_customers():
+    return (supabase.table("customers").select("id,name,phone")
+            .order("name").execute().data or [])
+
+
+def create_counter_invoice(items, customer_id=None, name="", phone="", address="",
+                           paid=0, method="cash"):
+    """Walk-in invoice. customer_id=None creates a new customer from name/phone/address."""
+    if not items:
+        raise ValueError("Add at least one item.")
+    if customer_id is None and not (name or "").strip():
+        raise ValueError("Enter the customer name.")
+    return supabase.rpc("create_counter_invoice", {
+        "p_customer_id": customer_id,
+        "p_name": name,
+        "p_phone": phone,
+        "p_address": address,
+        "p_items": items,
+        "p_paid": paid,
+        "p_method": method,
+    }).execute().data
+
+
+def record_payment(invoice_id, amount, method="cash"):
+    return supabase.rpc("record_invoice_payment", {
+        "p_invoice_id": int(invoice_id),
+        "p_amount": amount,
+        "p_method": method,
+    }).execute().data
 
 
 def get_invoice(invoice_id):
