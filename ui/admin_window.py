@@ -2,9 +2,9 @@ from ui.portal import Feedback
 from ui.extras import CargoTruck
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QTabWidget, QFrame, QListWidget, QScrollArea,
+    QTabWidget, QFrame, QTreeWidget, QTreeWidgetItem, QScrollArea,
 )
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from ui.products_tab import ProductsTab
 from ui.extras import CalculatorLauncher
 from ui.orders_tab import OrdersTab
@@ -76,19 +76,54 @@ class AdminWindow(QMainWindow):
         tabs.addTab(LedgerTab(), "Ledger")
         tabs.addTab(ReportsTab(), "Reports")
         tabs.tabBar().hide()
-        menu = QListWidget(fixedWidth=180)
-        menu.addItems([tabs.tabText(i) for i in range(tabs.count())])
-        menu.setStyleSheet("QListWidget{background:#0f1114;border:0}QListWidget::item{padding:11px}"
-                           "QListWidget::item:selected{background:#22272e;color:#ff9a4d}")
-        menu.setCurrentRow(0)
-        menu.currentRowChanged.connect(tabs.setCurrentIndex)
+        menu = QTreeWidget()
+        menu.setFixedWidth(210)
+        menu.setHeaderHidden(True)
+        menu.setIndentation(18)
+        menu.setStyleSheet(
+            "QTreeWidget{background:#0f1114;border:0;outline:0}"
+            "QTreeWidget::item{padding:9px 6px}"
+            "QTreeWidget::item:selected{background:#22272e;color:#ff9a4d}"
+        )
+        invoice_tab_index = next(
+            i for i in range(tabs.count()) if tabs.tabText(i) == "Invoices"
+        )
+        invoice_page = tabs.widget(invoice_tab_index)
+        for i in range(tabs.count()):
+            label = tabs.tabText(i)
+            item = QTreeWidgetItem([label])
+            item.setData(0, Qt.UserRole, i)
+            menu.addTopLevelItem(item)
+            if i == invoice_tab_index:
+                for status in invoice_page.status_order:
+                    child = QTreeWidgetItem([status])
+                    child.setData(0, Qt.UserRole + 1, status)
+                    item.addChild(child)
+                item.setExpanded(True)
+
+        def navigate_to(item, _column=0):
+            status = item.data(0, Qt.UserRole + 1)
+            if status:
+                tabs.setCurrentIndex(invoice_tab_index)
+                invoice_page.set_status(status)
+                return
+            index = item.data(0, Qt.UserRole)
+            if index is not None:
+                tabs.setCurrentIndex(index)
+
+        menu.itemClicked.connect(navigate_to)
+        menu.setCurrentItem(menu.topLevelItem(0))
+
+        def navigate_to_label(target):
+            for index in range(menu.topLevelItemCount()):
+                item = menu.topLevelItem(index)
+                if item.text(0) == target:
+                    menu.setCurrentItem(item)
+                    navigate_to(item)
+                    return
+
         dashboard.navigate_requested.connect(
-            lambda target: menu.setCurrentRow(
-                next(
-                    (i for i in range(tabs.count()) if tabs.tabText(i) == target),
-                    menu.currentRow(),
-                )
-            )
+            navigate_to_label
         )
         tab_area = QScrollArea()
         tab_area.setWidgetResizable(True)
