@@ -120,6 +120,12 @@ class PaymentsTab(QWidget):
         payment = self.selected_payment()
         if not payment:
             return
+        action = "confirm" if confirm else "reject"
+        if QMessageBox.question(
+            self, f"{action.title()} payment", f"Are you sure you want to {action} this payment?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
         try:
             payments.review_payment(payment["id"], confirm)
         except Exception as e:

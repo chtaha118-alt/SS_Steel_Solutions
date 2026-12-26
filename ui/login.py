@@ -103,7 +103,7 @@ class SignupDialog(QDialog):
 class PasswordResetDialog(QDialog):
     def __init__(self, email="", parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Reset customer password")
+        self.setWindowTitle("Reset password")
         self.email = QLineEdit(email)
         self.email.setPlaceholderText("Email")
         self.code = QLineEdit()

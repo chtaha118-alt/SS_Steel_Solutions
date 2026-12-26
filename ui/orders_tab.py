@@ -387,6 +387,11 @@ class OrdersTab(QWidget):
         order = self.selected_order()
         if not order:
             return
+        if QMessageBox.question(
+            self, "Approve order", f"Are you sure you want to approve order #{order['id']}?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
         try:
             orders.approve_order(order["id"])
         except Exception as e:
@@ -397,6 +402,11 @@ class OrdersTab(QWidget):
     def reject_selected(self):
         order = self.selected_order()
         if not order:
+            return
+        if QMessageBox.question(
+            self, "Reject order", f"Are you sure you want to reject order #{order['id']}?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
             return
         try:
             orders.reject_order(order["id"])

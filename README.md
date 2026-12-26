@@ -19,18 +19,19 @@ Tests: `python -m pytest -q`
 
 Run these in the Supabase SQL Editor.
 
-- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then steps 18 to 24 in order.
-- **Existing project (already up to step17):** run steps 18 to 24 in order.
-- **Existing project (already up to step18):** run steps 19 to 24 in order.
-- **Existing project (already up to step19):** run steps 20 to 24 in order.
-- **Existing project (already up to step20):** run steps 21 to 24 in order.
-- **Existing project (already up to step21):** run steps 22 to 24 in order.
-- **Existing project (already up to step22):** run steps 23 and 24 in order.
-- **Existing project (already up to step23):** run `database/step24_remove_cutting_tools.sql`.
-- **New project:** run `database/schema.sql`, then `step2` to `step24` in number order, then `supabase/feedback.sql`.
+- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then steps 18 to 25 in order.
+- **Existing project (already up to step17):** run steps 18 to 25 in order.
+- **Existing project (already up to step18):** run steps 19 to 25 in order.
+- **Existing project (already up to step19):** run steps 20 to 25 in order.
+- **Existing project (already up to step20):** run steps 21 to 25 in order.
+- **Existing project (already up to step21):** run steps 22 to 25 in order.
+- **Existing project (already up to step22):** run steps 23 to 25 in order.
+- **Existing project (already up to step23):** run steps 24 and 25 in order.
+- **Existing project (already up to step24):** run `database/step25_admin_cleanup_low_stock_reset.sql`.
+- **New project:** run `database/schema.sql`, then `step2` to `step25` in number order, then `supabase/feedback.sql`.
 
 The first admin is set by hand (see the comment at the top of `step3_order_and_admin_accounts.sql`).
-Later admins apply from **Admin Access** in the customer portal and are approved in **Admin Applications**.
+New admins can only be set by hand in the Supabase dashboard; the app has no admin request option.
 
 ### After running step17
 

@@ -14,7 +14,7 @@ from ui.resizable_table import ResizableTableWidget
 
 COLUMNS = [("id", "ID"), ("name", "Name"), ("category", "Category"), ("size_label", "Size"),
            ("grade", "Grade"), ("price_per_kg", "Price / kg"), ("stock_pieces", "Pieces"),
-           ("stock_kg", "Stock (kg)")]
+           ("stock_kg", "Stock (kg)"), ("low_stock_kg", "Low stock limit (kg)")]
 CUSTOMER_COLUMNS = [
     ("name", "Product"),
     ("grade", "Grade"),
@@ -93,6 +93,11 @@ class ProductEditorDialog(QDialog):
         self.kg.setDecimals(3)
         self.kg.setValue(float(product["stock_kg"]))
 
+        self.low_limit = QDoubleSpinBox()
+        self.low_limit.setRange(0, 100_000_000)
+        self.low_limit.setDecimals(3)
+        self.low_limit.setValue(float(product.get("low_stock_kg", 2000)))
+
         form = QFormLayout(self)
         form.setContentsMargins(20, 20, 20, 20)
         form.setHorizontalSpacing(12)
@@ -105,6 +110,7 @@ class ProductEditorDialog(QDialog):
             ("Name", self.name), ("Category", self.category),
             ("Dimensions", self.dimensions_widget), ("Grade", self.grade), ("Price per kg", self.price),
             ("Pieces in stock", self.pieces), ("Stock (kg)", self.kg),
+            ("Low stock limit (kg)", self.low_limit),
         ]:
             form.addRow(label, widget)
         self.category.currentTextChanged.connect(self.build_dimension_fields)
@@ -118,6 +124,7 @@ class ProductEditorDialog(QDialog):
         return (
             self.name.text(), self.category.currentText(), self.dimension_size_label(), self.grade.text(),
             self.price.value(), self.pieces.value(), self.kg.value(),
+            self.low_limit.value(),
         )
 
     def build_dimension_fields(self, category):
@@ -356,7 +363,7 @@ class ProductsTab(QWidget):
             ):
                 value = p.get(key)
                 item = QTableWidgetItem("" if value is None else str(value))
-                if key in ("price_per_kg", "stock_pieces", "stock_kg"):
+                if key in ("price_per_kg", "stock_pieces", "stock_kg", "low_stock_kg"):
                     item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 if COLUMNS[c][0] == "name":
                     item.setToolTip(tooltip(item.text()))

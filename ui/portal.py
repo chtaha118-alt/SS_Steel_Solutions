@@ -381,7 +381,7 @@ class Feedback(QWidget):
     def __init__(self, admin=False):
         super().__init__()
         self.admin, self.rows = admin, []
-        self.table = table(["Message", "Reply"])
+        self.table = table((["Customer"] if admin else []) + ["Message", "Reply"])
         self.text = QPlainTextEdit(maximumHeight=90)
         self.text.setPlaceholderText("Reply to selected message" if admin else "Write your complaint or feedback")
         lay = QVBoxLayout(self)
@@ -396,7 +396,24 @@ class Feedback(QWidget):
         except Exception as e:
             self.text.setPlaceholderText(f"Feedback is not set up (run supabase/feedback.sql): {e}")
             return
-        fill(self.table, [(r["message"], r.get("reply") or "") for r in self.rows])
+        values = [[r["message"], r.get("reply") or ""] for r in self.rows]
+        if self.admin:
+            names = self.customer_names()
+            values = [[names.get(r["user_id"], "Unknown customer")] + row
+                      for r, row in zip(self.rows, values)]
+        fill(self.table, values)
+
+    def customer_names(self):
+        ids = list({r["user_id"] for r in self.rows})
+        if not ids:
+            return {}
+        try:
+            profiles = (supabase.table("profiles").select("id,full_name,email")
+                        .in_("id", ids).execute().data)
+        except Exception as e:
+            QMessageBox.warning(self, "Feedback", f"Could not load customer names:\n{e}")
+            return {}
+        return {p["id"]: f"{p.get('full_name') or ''} ({p.get('email') or ''})" for p in profiles}
 
     def send(self):
         text, r = self.text.toPlainText().strip(), self.table.currentRow()

@@ -270,15 +270,15 @@ def complete_password_reset(email, code, new_password):
                 f"Closing the recovery session also failed: {sign_out_error}"
             ) from e
         raise AuthError(f"Could not verify the account type: {e}") from e
-    if not profiles or profiles[0].get("role") != "customer":
+    if not profiles or profiles[0].get("role") not in ("customer", "admin"):
         try:
             supabase.auth.sign_out()
         except Exception as e:
             raise AuthError(
-                "Password reset is available only for customer accounts, and "
+                "Password reset is not available for this account, and "
                 f"the recovery session could not be closed: {e}"
             ) from e
-        raise AuthError("Password reset is available only for customer accounts.")
+        raise AuthError("Password reset is not available for this account.")
 
     try:
         supabase.auth.update_user({"password": new_password})

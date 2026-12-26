@@ -58,6 +58,9 @@ def test_approved_order_moves_to_approved_section(monkeypatch):
     enabled = [button.isEnabled() for button, _ in tab.status_buttons]
     assert enabled == [True, True, False, False]
 
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr("ui.orders_tab.QMessageBox.question",
+                        lambda *args: QMessageBox.Yes)
     tab.approve_selected()
 
     assert tab.current_filter == "approved"

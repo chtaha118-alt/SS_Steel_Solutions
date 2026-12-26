@@ -47,9 +47,11 @@ def add_product(name, category, size_label, grade, price_per_kg, stock_pieces,
 
 
 def update_product(product_id, name, category, size_label, grade, price_per_kg,
-                   stock_pieces, stock_kg):
+                   stock_pieces, stock_kg, low_stock_kg=None):
     values = _product_values(name, category, size_label, grade, price_per_kg,
                              stock_pieces, stock_kg)
+    if low_stock_kg is not None:
+        values["low_stock_kg"] = low_stock_kg
     return supabase.table("products").update(values).eq("id", product_id).execute().data
 
 

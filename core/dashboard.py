@@ -71,7 +71,7 @@ def get_admin_dashboard_metrics():
     products = (
         supabase.table("products")
         .select("id", count="exact", head=True)
-        .lt("stock_kg", 2000)
+        .eq("is_low_stock", True)
         .execute()
     )
     low_stock = products.count or 0

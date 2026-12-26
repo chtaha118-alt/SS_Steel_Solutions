@@ -9,7 +9,6 @@ from ui.products_tab import ProductsTab
 from ui.extras import CalculatorLauncher, MaterialQueryTab
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
-from ui.admin_accounts import AdminApplicationTab
 from ui.customer_profile import CustomerProfileTab
 from ui.portal import Dashboard, Cart, OrderHistory, Feedback
 from ui.theme import PORTAL_STYLESHEET
@@ -107,11 +106,6 @@ class CustomerWindow(QMainWindow):
                 "Material Query",
                 "Describe your project and request an admin quotation.",
                 MaterialQueryTab(user),
-            ),
-            (
-                "Admin Access",
-                "Apply for an admin account and check your application.",
-                AdminApplicationTab(user),
             ),
         ]
 
@@ -285,9 +279,6 @@ class CustomerWindow(QMainWindow):
 
         if isinstance(page, CustomerProfileTab):
             page.load_profile()
-
-        if isinstance(page, AdminApplicationTab):
-            page.refresh_application()
 
         self.page_title.setText(title)
         self.page_description.setText(description)
