@@ -9,7 +9,10 @@ from PySide6.QtPrintSupport import QPrinter
 from html import escape
 from core import orders, payments, stock
 from ui.customer_profile import CustomerProfileDialog
+from ui.animations import connect_busy, set_action_enabled
 from ui.resizable_table import ResizableTableWidget
+from ui.theme import SPACING, set_button_variant
+from ui.table_helpers import format_timestamp, numeric_item, status_item
 
 from ui.steel_art import tooltip
 
@@ -62,17 +65,32 @@ class OrdersTab(QWidget):
         self.current_filter = "pending" if admin else "all"
 
         self.table = ResizableTableWidget(0, 9)
-        headings = ["Order", "Customer", "Product", "Quantity (kg)", "Price / kg",
-                    "Total", "Status", "Payment", "Created"]
+        headings = [
+            "Order #", "Customer", "Products", "Quantity (kg)",
+            "Price / kg (PKR)", "Order total (PKR)", "Status",
+            "Payment progress", "Created",
+        ]
         self.table.setHorizontalHeaderLabels(headings)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
+        for column, width in enumerate((60, 110, 145, 82, 95, 110, 88, 145, 120)):
+            self.table.setColumnWidth(column, width)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["md"])
+        heading = QLabel("Order management" if admin else "My orders")
+        heading.setObjectName("sectionTitle")
+        description = QLabel(
+            "Review customers, order progress and payment status."
+            if admin else
+            "Track order progress, payment status and invoices."
+        )
+        description.setObjectName("mutedText")
+        layout.addWidget(heading)
+        layout.addWidget(description)
         if not admin:
             order_group = QGroupBox("Place an order")
             order_form = QFormLayout(order_group)
@@ -84,14 +102,15 @@ class OrdersTab(QWidget):
             self.quantity.setValue(1)
             self.stock_note = QLabel()
             place = QPushButton("Place order")
-            place.clicked.connect(self.place_order)
-            order_form.addRow("Product", self.product)
+            set_button_variant(place, "primary")
+            connect_busy(place, self.place_order, "Placing order...")
+            order_form.addRow("Product *", self.product)
             quantity_controls = QHBoxLayout()
             quantity_controls.addWidget(self.quantity)
             quantity_controls.addWidget(self.stock_note, 1)
             quantity_controls.addStretch()
             quantity_controls.addWidget(place)
-            order_form.addRow("Quantity (kg)", quantity_controls)
+            order_form.addRow("Quantity (kg) *", quantity_controls)
             layout.addWidget(order_group)
             self.product.currentIndexChanged.connect(self.update_stock_note)
             self.load_products()
@@ -107,10 +126,15 @@ class OrdersTab(QWidget):
             self.transaction_reference = QLineEdit()
             self.transaction_reference.setPlaceholderText("Optional bank reference")
             self.receipt_button = QPushButton("Choose receipt (JPG, PNG, PDF)")
+            set_button_variant(self.receipt_button, "tertiary")
             self.receipt_button.clicked.connect(self.choose_receipt)
             self.payment_button = QPushButton("Submit payment")
-            self.payment_button.clicked.connect(self.submit_payment)
+            set_button_variant(self.payment_button, "primary")
+            connect_busy(
+                self.payment_button, self.submit_payment, "Submitting payment..."
+            )
             self.invoice_button = QPushButton("Save invoice PDF")
+            set_button_variant(self.invoice_button, "secondary")
             self.invoice_button.clicked.connect(self.save_invoice_pdf)
             payment_fields = QHBoxLayout()
             payment_fields.addWidget(self.payment_method_label)
@@ -130,26 +154,32 @@ class OrdersTab(QWidget):
             self.update_payment_method_ui()
 
         action_bar = QGridLayout()
-        action_bar.setHorizontalSpacing(10)
-        action_bar.setVerticalSpacing(8)
+        action_bar.setHorizontalSpacing(SPACING["sm"])
+        action_bar.setVerticalSpacing(SPACING["sm"])
         action_index = 0
+        action_columns = 4 if admin else 3
 
         def add_action(button):
             nonlocal action_index
-            action_bar.addWidget(button, action_index // 3, action_index % 3)
+            action_bar.addWidget(
+                button, action_index // action_columns, action_index % action_columns
+            )
             action_index += 1
 
         refresh = QPushButton("Refresh")
-        refresh.clicked.connect(self.refresh)
+        set_button_variant(refresh, "tertiary")
+        connect_busy(refresh, self.refresh, "Refreshing...")
         add_action(refresh)
         if admin:
             self.view_customer_profile_button = QPushButton("View customer profile")
+            set_button_variant(self.view_customer_profile_button, "tertiary")
             self.view_customer_profile_button.setEnabled(False)
             self.view_customer_profile_button.clicked.connect(
                 self.view_selected_customer_profile
             )
             add_action(self.view_customer_profile_button)
             open_payments = QPushButton("Open payments")
+            set_button_variant(open_payments, "tertiary")
             open_payments.clicked.connect(self.payments_requested.emit)
             add_action(open_payments)
             self.status_buttons = []
@@ -160,29 +190,39 @@ class OrdersTab(QWidget):
                 ("Mark delivered", self.mark_delivered_selected, "prepared"),
             ]:
                 button = QPushButton(label)
-                button.clicked.connect(action)
+                set_button_variant(
+                    button, "danger" if label == "Reject" else "primary"
+                )
+                connect_busy(button, action, "Updating order...")
                 add_action(button)
                 self.status_buttons.append((button, status))
             cancel = QPushButton("Cancel order")
-            cancel.clicked.connect(self.cancel_selected)
+            set_button_variant(cancel, "danger")
+            connect_busy(cancel, self.cancel_selected, "Cancelling...")
             add_action(cancel)
             self.cancel_button = cancel
             self.delete_button = None
             if can_delete:
                 self.delete_button = QPushButton("Delete order")
-                self.delete_button.clicked.connect(self.delete_selected_order)
+                set_button_variant(self.delete_button, "danger")
+                connect_busy(
+                    self.delete_button, self.delete_selected_order, "Deleting..."
+                )
                 add_action(self.delete_button)
             self.table.itemSelectionChanged.connect(self.update_admin_buttons)
         else:
             cancel = QPushButton("Cancel order")
-            cancel.clicked.connect(self.cancel_selected)
+            set_button_variant(cancel, "danger")
+            connect_busy(cancel, self.cancel_selected, "Cancelling...")
             add_action(cancel)
-        for column in range(3):
+        for column in range(action_columns):
             action_bar.setColumnStretch(column, 1)
         if admin:
             self.filter_bar = QTabBar()
+            self.filter_bar.setObjectName("orderFilterBar")
             self.filter_bar.setExpanding(False)
             self.filter_bar.setUsesScrollButtons(True)
+            self.filter_bar.setMinimumHeight(38)
             for _, title, _ in ORDER_FILTERS:
                 self.filter_bar.addTab(title)
             self.filter_bar.currentChanged.connect(
@@ -191,10 +231,10 @@ class OrdersTab(QWidget):
             layout.addWidget(self.filter_bar)
         layout.addLayout(action_bar)
         layout.addWidget(self.table, 1)
-        if admin:
-            self.empty_note = QLabel()
-            self.empty_note.setObjectName("mutedText")
-            layout.addWidget(self.empty_note)
+        self.empty_note = QLabel()
+        self.empty_note.setObjectName("tableEmptyState")
+        self.empty_note.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.empty_note)
         self.refresh()
 
     def load_products(self):
@@ -256,7 +296,11 @@ class OrdersTab(QWidget):
             self.empty_note.setText("" if self.rows else "No orders in this section.")
         else:
             self.rows = self.all_rows
+            self.empty_note.setText(
+                "Place your first order to see it here." if not self.rows else ""
+            )
         self.table.setRowCount(len(self.rows))
+        self.empty_note.setVisible(not self.rows)
         for row_index, order in enumerate(self.rows):
             quantity = float(order.get("quantity_kg") or 0)
             price = float(order.get("unit_price") or 0)
@@ -276,15 +320,23 @@ class OrdersTab(QWidget):
             )
             values = [
                 order["id"], order.get("customer_name", ""), product_display,
-                f"{quantity:.3f}", f"{price:.2f}", f"{total:.2f}",
-                order["status"], payment_text, order.get("created_at", ""),
+                f"{quantity:,.3f}", f"{price:,.2f}", f"{total:,.2f}",
+                order["status"], payment_text,
+                format_timestamp(order.get("created_at"), include_time=True),
             ]
             for column, value in enumerate(values):
-                item = QTableWidgetItem(str(value))
                 if column in (0, 3, 4, 5):
-                    item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                    item = numeric_item(value, emphasize=column == 5)
+                elif column in (6, 7):
+                    item = status_item(value)
+                else:
+                    item = QTableWidgetItem(str(value))
                 if column == 2:
                     item.setToolTip(tooltip(str(value)))
+                elif column == 7:
+                    item.setToolTip(str(value))
+                elif column == 8:
+                    item.setTextAlignment(Qt.AlignCenter)
                 self.table.setItem(row_index, column, item)
             if line_items:
                 self.table.setRowHeight(row_index, min(160, max(30, 22 * len(line_items))))
@@ -308,16 +360,22 @@ class OrdersTab(QWidget):
         status = order["status"] if order else None
         for button, required in self.status_buttons:
             if button.text() == "Reject":
-                button.setEnabled(status in ("pending", "approved", "prepared"))
+                set_action_enabled(
+                    button, status in ("pending", "approved", "prepared")
+                )
             else:
-                button.setEnabled(status == required)
+                set_action_enabled(button, status == required)
         if hasattr(self, "cancel_button"):
-            self.cancel_button.setEnabled(status in ("pending", "approved", "prepared"))
+            set_action_enabled(
+                self.cancel_button, status in ("pending", "approved", "prepared")
+            )
         if self.delete_button:
-            self.delete_button.setEnabled(
+            set_action_enabled(
+                self.delete_button,
                 bool(order) and status not in ("delivered", "completed")
             )
-        self.view_customer_profile_button.setEnabled(
+        set_action_enabled(
+            self.view_customer_profile_button,
             bool(order and order.get("customer_id"))
         )
 
@@ -572,7 +630,7 @@ class OrdersTab(QWidget):
         )
         self.payment_button.setVisible(can_pay)
         if not can_pay:
-            self.payment_button.setEnabled(False)
+            set_action_enabled(self.payment_button, False)
             self.payment_method_label.setVisible(False)
             self.payment_method.setVisible(False)
             self.receipt_button.setVisible(False)
@@ -591,7 +649,7 @@ class OrdersTab(QWidget):
                 self.payment_status.setText(
                     "Payment options appear after admin approval and invoice creation."
                 )
-            self.payment_button.setEnabled(False)
+            set_action_enabled(self.payment_button, False)
             return
 
         invoice = order["invoice"]
@@ -628,7 +686,7 @@ class OrdersTab(QWidget):
                     f"{self.payment_progress(invoice)}."
                 )
             self.payment_status.setText(status_text)
-            self.payment_button.setEnabled(False)
+            set_action_enabled(self.payment_button, False)
             return
 
         due = float(invoice["advance_due"] if stage == "advance"
@@ -642,7 +700,7 @@ class OrdersTab(QWidget):
                 )
             else:
                 self.payment_status.setText(f"Invoice #{invoice['id']} — {stage.title()} paid.")
-            self.payment_button.setEnabled(False)
+            set_action_enabled(self.payment_button, False)
         elif pending:
             pending_message = (
                 "Your order is prepared. Balance payment is awaiting admin confirmation; "
@@ -653,7 +711,7 @@ class OrdersTab(QWidget):
             self.payment_status.setText(
                 f"Invoice #{invoice['id']} — {pending_message}"
             )
-            self.payment_button.setEnabled(False)
+            set_action_enabled(self.payment_button, False)
         else:
             if stage == "balance" and order["status"] == "prepared":
                 self.payment_status.setText(
@@ -666,7 +724,7 @@ class OrdersTab(QWidget):
                     f"Invoice #{invoice['id']} — {stage.title()} due: PKR {due:,.2f}. "
                     "Bank transfers require receipt; cash is confirmed by an admin."
                 )
-            self.payment_button.setEnabled(True)
+            set_action_enabled(self.payment_button, True)
         if self.payment_method.currentData() == "bank_transfer":
             try:
                 details = payments.get_bank_details()

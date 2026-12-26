@@ -3,14 +3,17 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QStackedWidget, QButtonGroup, QFrame, QScrollArea, QLineEdit
 )
-from PySide6.QtCore import Signal, Qt
+from PySide6.QtCore import Signal, Qt, QSize
 from ui.products_tab import ProductsTab
-from ui.extras import CalculatorLauncher, MaterialQueryTab
+from ui.extras import MaterialQueryTab
+from ui.calculator_widget import CalculatorWidget
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
 from ui.portal import Dashboard, Cart, OrderHistory, Feedback
-from ui.theme import PORTAL_STYLESHEET
+from ui.theme import PORTAL_STYLESHEET, SHELL_SIDEBAR_WIDTH, SPACING
+from ui.animations import fade_in
+from ui.app_header import AppHeader, navigation_icon
 
 
 def scrollable(page):
@@ -42,39 +45,12 @@ class CustomerWindow(QMainWindow):
         self.setMinimumSize(1000, 650)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
-        title = QLabel("STEEL SOLUTIONS")
-        title.setObjectName("brandTitle")
-
-        subtitle = QLabel("Customer portal")
-        subtitle.setObjectName("mutedText")
-
-        who = QLabel(user["full_name"])
-        who.setObjectName("mutedText")
-
-        out = QPushButton("Logout")
-        out.clicked.connect(self.logout_requested.emit)
-
-        title_block = QVBoxLayout()
-        title_block.setSpacing(2)
-        title_block.addWidget(title)
-        title_block.addWidget(subtitle)
-
-        header = QHBoxLayout()
-        header.setContentsMargins(18, 12, 18, 12)
-        header.setSpacing(12)
-        header.addLayout(title_block)
-        header.addStretch()
-
-        status = QLabel("CUSTOMER ACCESS")
-        status.setObjectName("statusText")
-
-        header.addWidget(status)
-        header.addWidget(who)
-        header.addWidget(out)
-
-        header_frame = QFrame()
-        header_frame.setObjectName("topBar")
-        header_frame.setLayout(header)
+        header = AppHeader(
+            "Customer",
+            user.get("full_name") or user.get("email") or "Customer",
+        )
+        self.header = header
+        header.logout_requested.connect(self.logout_requested.emit)
 
         self.page_title = QLabel()
         self.page_title.setObjectName("sectionTitle")
@@ -83,18 +59,26 @@ class CustomerWindow(QMainWindow):
         self.page_description.setObjectName("mutedText")
 
         pages = QStackedWidget()
+        pages.currentChanged.connect(lambda index: fade_in(pages.widget(index)))
 
         profile_page = CustomerProfileTab(user)
-        profile_page.profile_saved.connect(who.setText)
+        profile_page.profile_saved.connect(header.set_user_name)
+        customer_name = user.get("full_name") or user.get("email") or "Customer"
+        dashboard_page = Dashboard(user["id"], customer_name)
+        catalog_page = ProductsTab(can_edit=False)
+        orders_page = OrdersTab(user_id=user["id"])
+        calculator_page = CalculatorWidget()
+        cart_page = Cart()
+        self.cart_page = cart_page
 
         page_details = [
-            ("Dashboard", "Orders, payments and tracking.", Dashboard(user["id"])),
+            ("Dashboard", "Orders, payments and tracking.", dashboard_page),
             ("Customer Profile", "View and update your name and address.", profile_page),
             ("Account & Security", "Change your email and password.", scrollable(CustomerAccountTab(user))),
-            ("Catalog", "Browse available steel products and current stock.", ProductsTab(can_edit=False)),
-            ("My Orders", "Place orders, track their status, and manage payments.", OrdersTab(user_id=user["id"])),
-            ("Weight Calculator", "Calculate steel weights before placing an order.", CalculatorLauncher()),
-            ("Cart", "Load products onto the truck and place your order.", Cart()),
+            ("Catalog", "Browse available steel products and current stock.", catalog_page),
+            ("My Orders", "Place orders, track their status, and manage payments.", orders_page),
+            ("Weight Calculator", "Calculate steel weights before placing an order.", calculator_page),
+            ("Cart", "Review products, quantities, current rates and your order total.", cart_page),
             (
                 "Order History",
                 "View completed, dispatched, fully paid orders and invoices.",
@@ -110,20 +94,21 @@ class CustomerWindow(QMainWindow):
 
         # SIDEBAR NAVIGATION
         navigation = QVBoxLayout()
-        navigation.setContentsMargins(10, 14, 10, 14)
-        navigation.setSpacing(7)
+        navigation.setContentsMargins(SPACING["sm"], SPACING["md"], SPACING["sm"], SPACING["md"])
+        navigation.setSpacing(SPACING["sm"])
 
         nav_heading = QLabel("CUSTOMER MENU")
-        nav_heading.setObjectName("mutedText")
-        nav_heading.setStyleSheet("""
-            color: #ff941f;
-            font-size: 11px;
-            font-weight: bold;
-            padding: 8px 10px;
-            letter-spacing: 1px;
-        """)
+        nav_heading.setObjectName("navigationHeading")
 
         navigation.addWidget(nav_heading)
+        self.page_indices = {
+            name: index for index, (name, _description, _page) in enumerate(page_details)
+        }
+        navigation_sections = {
+            1: "ACCOUNT",
+            3: "SHOP & ORDERS",
+            8: "SUPPORT",
+        }
 
         button_group = QButtonGroup(self)
         button_group.setExclusive(True)
@@ -131,44 +116,17 @@ class CustomerWindow(QMainWindow):
         self.navigation_buttons = []
 
         for index, (name, description, page) in enumerate(page_details):
+            if index in navigation_sections:
+                section = QLabel(navigation_sections[index])
+                section.setObjectName("navigationHeading")
+                navigation.addWidget(section)
 
             button = QPushButton(name.replace("&", "&&"))
             button.setObjectName("navigationButton")
             button.setCheckable(True)
             button.setMinimumHeight(43)
-
-            button.setStyleSheet("""
-                QPushButton {
-                    text-align: left;
-                    padding: 0px 13px;
-                    border: 1px solid transparent;
-                    border-radius: 8px;
-                    color: #c4cbd2;
-                    background: transparent;
-                    font-size: 13px;
-                }
-
-                QPushButton:hover {
-                    color: #ffffff;
-                    background: #292c30;
-                    border: 1px solid #8c5724;
-                }
-
-                QPushButton:checked {
-                    color: #171717;
-                    background: qlineargradient(
-                        x1: 0, y1: 0, x2: 1, y2: 0,
-                        stop: 0 #ff9f24,
-                        stop: 1 #e8750a
-                    );
-                    border: 1px solid #ffad42;
-                    font-weight: bold;
-                }
-
-                QPushButton:pressed {
-                    background: #d66b08;
-                }
-            """)
+            button.setIcon(navigation_icon(self.style(), name))
+            button.setIconSize(QSize(18, 18))
 
             button_group.addButton(button, index)
 
@@ -189,32 +147,21 @@ class CustomerWindow(QMainWindow):
                 ) else scrollable(page)
             )
 
+        catalog_page.add_to_cart_requested.connect(self.add_catalog_to_cart)
+        dashboard_page.navigate_requested.connect(self.navigate_to_page)
         navigation.addStretch()
 
         # SIDEBAR DESIGN
         sidebar = QWidget()
-        sidebar.setFixedWidth(215)
+        sidebar.setFixedWidth(SHELL_SIDEBAR_WIDTH)
         sidebar.setObjectName("sidebar")
-
-        sidebar.setStyleSheet("""
-            QWidget#sidebar {
-                background: qlineargradient(
-                    x1: 0, y1: 0, x2: 1, y2: 1,
-                    stop: 0 #202326,
-                    stop: 0.5 #151719,
-                    stop: 1 #25282b
-                );
-                border: 1px solid #45494d;
-                border-radius: 12px;
-            }
-        """)
 
         sidebar.setLayout(navigation)
 
         # MAIN CONTENT
         content = QVBoxLayout()
-        content.setContentsMargins(20, 16, 16, 16)
-        content.setSpacing(10)
+        content.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        content.setSpacing(SPACING["sm"])
 
         content.addWidget(self.page_title)
         content.addWidget(self.page_description)
@@ -227,13 +174,11 @@ class CustomerWindow(QMainWindow):
         content_widget.setMinimumWidth(700)
 
         sidebar_line = QFrame()
+        sidebar_line.setObjectName("sidebarDivider")
         sidebar_line.setFrameShape(QFrame.VLine)
-        sidebar_line.setStyleSheet(
-            "color: #34383c;"
-        )
 
         body = QHBoxLayout()
-        body.setSpacing(0)
+        body.setSpacing(SPACING["sm"])
 
         menu = QScrollArea(
             widgetResizable=True,
@@ -241,7 +186,7 @@ class CustomerWindow(QMainWindow):
         )
 
         menu.setWidget(sidebar)
-        menu.setFixedWidth(225)
+        menu.setFixedWidth(SHELL_SIDEBAR_WIDTH)
         menu.viewport().setStyleSheet(
             "background: transparent;"
         )
@@ -254,10 +199,12 @@ class CustomerWindow(QMainWindow):
         root = QWidget()
 
         lay = QVBoxLayout(root)
-        lay.setContentsMargins(22, 18, 22, 22)
-        lay.setSpacing(14)
+        lay.setContentsMargins(
+            SPACING["lg"], SPACING["md"], SPACING["lg"], SPACING["lg"]
+        )
+        lay.setSpacing(SPACING["md"])
 
-        lay.addWidget(header_frame)
+        lay.addWidget(header)
         lay.addLayout(body, 1)
 
         self.setCentralWidget(root)
@@ -267,13 +214,17 @@ class CustomerWindow(QMainWindow):
     def show_page(self, index, title, description):
 
         self.pages.setCurrentIndex(index)
+        self.header.set_context(title)
 
         page = self.pages.widget(index)
 
         if isinstance(page, QScrollArea):
             page = page.widget()
 
-        if isinstance(page, (Dashboard, OrderHistory, Feedback, MaterialQueryTab)):
+        if isinstance(
+            page,
+            (Dashboard, ProductsTab, OrdersTab, OrderHistory, Feedback, MaterialQueryTab),
+        ):
             page.refresh()
 
         if isinstance(page, CustomerProfileTab):
@@ -281,3 +232,12 @@ class CustomerWindow(QMainWindow):
 
         self.page_title.setText(title)
         self.page_description.setText(description)
+
+    def navigate_to_page(self, name):
+        index = self.page_indices.get(name)
+        if index is not None:
+            self.navigation_buttons[index].click()
+
+    def add_catalog_to_cart(self, product, quantity):
+        if self.cart_page.add_catalog_product(product["id"], quantity):
+            self.navigate_to_page("Cart")

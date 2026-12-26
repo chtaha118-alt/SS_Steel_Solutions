@@ -1,5 +1,7 @@
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHeaderView, QMenu, QTableWidget
+from PySide6.QtWidgets import (
+    QApplication, QAbstractItemView, QHeaderView, QMenu, QTableWidget,
+)
 
 
 class ResizableTableWidget(QTableWidget):
@@ -9,14 +11,30 @@ class ResizableTableWidget(QTableWidget):
         horizontal.setSectionResizeMode(QHeaderView.Interactive)
         horizontal.setDefaultSectionSize(140)
         horizontal.setMinimumSectionSize(52)
+        horizontal.setHighlightSections(False)
 
         vertical = self.verticalHeader()
         vertical.setSectionResizeMode(QHeaderView.Interactive)
-        vertical.setDefaultSectionSize(34)
+        vertical.setDefaultSectionSize(40)
         vertical.setMinimumSectionSize(24)
 
+        self.setAlternatingRowColors(True)
+        self.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.setShowGrid(False)
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
+        self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_resize_menu)
+
+    def setItem(self, row, column, item):
+        if item is not None and not item.toolTip():
+            text = item.text()
+            if len(text) > 24 or "\n" in text:
+                item.setToolTip(text)
+        super().setItem(row, column, item)
 
     def show_resize_menu(self, position):
         index = self.indexAt(position)
@@ -48,4 +66,19 @@ class ResizableTableWidget(QTableWidget):
             lambda: self.resizeColumnToContents(column),
         )
         menu.addAction("Fit row to contents", lambda: self.resizeRowToContents(row))
+        menu.addSeparator()
+        menu.addAction("Copy cell", lambda: self._copy_cell(row, column))
+        menu.addAction("Copy row", lambda: self._copy_row(row))
         menu.exec(self.viewport().mapToGlobal(position))
+
+    def _copy_cell(self, row, column):
+        item = self.item(row, column)
+        if item is not None:
+            QApplication.clipboard().setText(item.text())
+
+    def _copy_row(self, row):
+        values = []
+        for column in range(self.columnCount()):
+            item = self.item(row, column)
+            values.append(item.text() if item is not None else "")
+        QApplication.clipboard().setText("\t".join(values))

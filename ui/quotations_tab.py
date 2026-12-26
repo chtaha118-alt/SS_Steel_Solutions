@@ -4,12 +4,15 @@ from decimal import Decimal, ROUND_HALF_UP
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView, QDoubleSpinBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QMessageBox, QPlainTextEdit, QPushButton, QTableWidgetItem, QVBoxLayout,
+    QWidget, QGroupBox, QSplitter,
 )
 
 from core import quotations
+from ui.animations import connect_busy
 from ui.resizable_table import ResizableTableWidget
+from ui.theme import SPACING, set_button_variant
+from ui.table_helpers import format_timestamp, status_item
 
 
 class QuotationsTab(QWidget):
@@ -28,59 +31,102 @@ class QuotationsTab(QWidget):
         self.request_table.setAlternatingRowColors(True)
         self.request_table.verticalHeader().setVisible(False)
         self.request_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.request_table.setMinimumHeight(130)
         self.request_table.itemSelectionChanged.connect(self.load_selected_query)
 
         self.request_details = QPlainTextEdit()
         self.request_details.setReadOnly(True)
-        self.request_details.setMaximumHeight(100)
+        self.request_details.setMaximumHeight(78)
 
-        self.line_table = QTableWidget(0, 6)
+        self.line_table = ResizableTableWidget(0, 6)
         self.line_table.setHorizontalHeaderLabels(
-            ["Material", "Quantity", "Unit", "Rate (PKR)", "Amount (PKR)", ""]
+            ["Material", "Quantity", "Unit", "Rate (PKR)", "Amount (PKR)", "Action"]
         )
         self.line_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.line_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.line_table.setMinimumHeight(155)
         line_rows_header = self.line_table.verticalHeader()
         line_rows_header.setVisible(False)
         line_rows_header.setDefaultSectionSize(44)
         line_rows_header.setMinimumSectionSize(44)
         line_header = self.line_table.horizontalHeader()
         line_header.setSectionResizeMode(QHeaderView.Interactive)
-        line_header.setMinimumSectionSize(90)
-        for column, width in enumerate((200, 140, 100, 170, 190, 110)):
+        line_header.setMinimumSectionSize(64)
+        for column, width in enumerate((175, 100, 70, 120, 135, 85)):
             self.line_table.setColumnWidth(column, width)
         line_header.setStretchLastSection(False)
         self.line_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
 
         self.notes = QPlainTextEdit()
-        self.notes.setPlaceholderText("Optional quotation notes")
-        self.notes.setMaximumHeight(90)
+        self.notes.setPlaceholderText("Optional notes for the customer")
+        self.notes.setMaximumHeight(72)
         self.total = QLabel("Quotation total: PKR 0.00")
+        self.total.setObjectName("moneyText")
         self.add_line_button = QPushButton("Add material")
+        set_button_variant(self.add_line_button, "secondary")
         self.add_line_button.clicked.connect(lambda: self.add_line())
         self.save_button = QPushButton("Save and send quotation")
-        self.save_button.clicked.connect(self.save_quotation)
+        set_button_variant(self.save_button, "primary")
+        connect_busy(
+            self.save_button, self.save_quotation, "Sending quotation..."
+        )
         self.refresh_button = QPushButton("Refresh queries")
-        self.refresh_button.clicked.connect(self.refresh)
+        set_button_variant(self.refresh_button, "tertiary")
+        connect_busy(self.refresh_button, self.refresh, "Refreshing...")
         self.add_line_button.setEnabled(False)
         self.save_button.setEnabled(False)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["md"])
+        title_row = QHBoxLayout()
+        title_block = QVBoxLayout()
+        title_block.setSpacing(SPACING["xs"])
+        heading = QLabel("Quotation desk")
+        heading.setObjectName("sectionTitle")
+        description = QLabel("Review material requests and prepare customer quotations.")
+        description.setObjectName("mutedText")
+        title_block.addWidget(heading)
+        title_block.addWidget(description)
+        title_row.addLayout(title_block)
+        title_row.addStretch()
+        self.request_count = QLabel("Loading requests...")
+        self.request_count.setObjectName("mutedText")
+        title_row.addWidget(self.request_count)
+        title_row.addWidget(self.refresh_button)
+        layout.addLayout(title_row)
+
+        requests_group = QGroupBox("Customer requests")
+        requests_layout = QVBoxLayout(requests_group)
+        requests_layout.addWidget(self.request_table, 1)
+        requests_layout.addWidget(QLabel("Request details"))
+        requests_layout.addWidget(self.request_details)
+        requests_group.setMinimumHeight(230)
+
+        quotation_group = QGroupBox("Quotation materials")
+        quotation_layout = QVBoxLayout(quotation_group)
+        quotation_layout.addWidget(self.line_table, 1)
+        notes_row = QHBoxLayout()
+        notes_label = QLabel("Customer notes")
+        notes_row.addWidget(notes_label)
+        quotation_layout.addLayout(notes_row)
+        quotation_layout.addWidget(self.notes)
+        quotation_group.setMinimumHeight(255)
 
         actions = QHBoxLayout()
         actions.addWidget(self.add_line_button)
         actions.addStretch()
         actions.addWidget(self.total)
         actions.addWidget(self.save_button)
-
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.refresh_button)
-        layout.addWidget(self.request_table, 1)
-        layout.addWidget(QLabel("Customer request"))
-        layout.addWidget(self.request_details)
-        layout.addWidget(QLabel("Quotation materials"))
-        layout.addWidget(self.line_table)
+        splitter = QSplitter(Qt.Vertical)
+        splitter.addWidget(requests_group)
+        splitter.addWidget(quotation_group)
+        splitter.setStretchFactor(0, 1)
+        splitter.setStretchFactor(1, 2)
+        splitter.setChildrenCollapsible(False)
+        splitter.setSizes([230, 360])
+        layout.addWidget(splitter, 1)
         layout.addLayout(actions)
-        layout.addWidget(QLabel("Notes"))
-        layout.addWidget(self.notes)
         self.refresh()
 
     def showEvent(self, event):
@@ -92,9 +138,11 @@ class QuotationsTab(QWidget):
         try:
             self.queries = quotations.list_admin_queries()
         except Exception as e:
+            self.request_count.setText("Request list unavailable.")
             QMessageBox.warning(self, "Could not load material queries", str(e))
             return
 
+        self.request_count.setText(f"{len(self.queries)} material request(s)")
         self.request_table.blockSignals(True)
         self.request_table.setRowCount(len(self.queries))
         for row_index, query in enumerate(self.queries):
@@ -102,13 +150,14 @@ class QuotationsTab(QWidget):
             values = [
                 f"Query #{query['id']}",
                 query.get("customer_name") or "Customer",
-                str(query.get("created_at") or "")[:10],
+                format_timestamp(query.get("created_at")),
                 status,
             ]
             for column, value in enumerate(values):
-                self.request_table.setItem(
-                    row_index, column, QTableWidgetItem(str(value))
-                )
+                item = status_item(value) if column == 3 else QTableWidgetItem(str(value))
+                if column == 2:
+                    item.setTextAlignment(Qt.AlignCenter)
+                self.request_table.setItem(row_index, column, item)
         self.request_table.clearSelection()
         self.request_table.blockSignals(False)
         self.selected_query = None
@@ -156,18 +205,23 @@ class QuotationsTab(QWidget):
         self.line_table.insertRow(row)
 
         material = QLineEdit(str(material_name))
+        material.setPlaceholderText("Material description")
         quantity_box = QDoubleSpinBox()
         quantity_box.setRange(0.001, 999_999_999.999)
         quantity_box.setDecimals(3)
         quantity_box.setValue(float(quantity))
         unit_box = QLineEdit(str(unit))
         unit_box.setMaximumWidth(100)
+        unit_box.setPlaceholderText("Unit")
         rate_box = QDoubleSpinBox()
         rate_box.setRange(0, 1_000_000_000)
         rate_box.setDecimals(2)
         rate_box.setValue(float(rate))
         amount = QLabel("PKR 0.00")
+        amount.setObjectName("moneyText")
+        amount.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         remove = QPushButton("Remove")
+        set_button_variant(remove, "danger")
         for widget in (material, quantity_box, unit_box, rate_box, amount, remove):
             widget.setMinimumHeight(36)
 

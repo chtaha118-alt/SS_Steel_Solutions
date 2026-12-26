@@ -4,6 +4,8 @@ from PySide6.QtWidgets import (
     QLabel, QMessageBox, QGroupBox,
 )
 from core import auth
+from ui.animations import connect_busy
+from ui.theme import SPACING, set_button_variant
 
 
 class CustomerAccountTab(QWidget):
@@ -20,16 +22,21 @@ class CustomerAccountTab(QWidget):
         self.current_email_code = QLineEdit()
         self.current_email_code.setPlaceholderText("Code from current email")
         send_email_code = QPushButton("Send code")
-        send_email_code.clicked.connect(self.send_email_code)
+        set_button_variant(send_email_code, "secondary")
+        connect_busy(send_email_code, self.send_email_code, "Requesting code...")
         self.resend_email_code_button = QPushButton("Resend code")
-        self.resend_email_code_button.clicked.connect(self.resend_email_code)
+        set_button_variant(self.resend_email_code_button, "tertiary")
+        connect_busy(
+            self.resend_email_code_button, self.resend_email_code, "Requesting code..."
+        )
         self.resend_email_code_button.hide()
         verify_email_code = QPushButton("Verify email")
-        verify_email_code.clicked.connect(self.verify_email_code)
+        set_button_variant(verify_email_code, "primary")
+        connect_busy(verify_email_code, self.verify_email_code, "Verifying...")
 
         email_form = QFormLayout()
-        email_form.setHorizontalSpacing(12)
-        email_form.setVerticalSpacing(10)
+        email_form.setHorizontalSpacing(SPACING["md"])
+        email_form.setVerticalSpacing(SPACING["sm"])
         email_form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         email_form.addRow("Current email", self.email)
         email_form.addRow("New email", self.new_email)
@@ -53,11 +60,12 @@ class CustomerAccountTab(QWidget):
         self.confirm_password.setEchoMode(QLineEdit.Password)
         self.confirm_password.setPlaceholderText("Confirm new password")
         save_password = QPushButton("Change password")
-        save_password.clicked.connect(self.change_password)
+        set_button_variant(save_password, "primary")
+        connect_busy(save_password, self.change_password, "Updating password...")
 
         password_form = QFormLayout()
-        password_form.setHorizontalSpacing(12)
-        password_form.setVerticalSpacing(10)
+        password_form.setHorizontalSpacing(SPACING["md"])
+        password_form.setVerticalSpacing(SPACING["sm"])
         password_form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         password_form.addRow("Current password", self.current_password)
         password_form.addRow("New password", self.new_password)
@@ -67,8 +75,17 @@ class CustomerAccountTab(QWidget):
         password_group.setLayout(password_form)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["md"])
+        title = QLabel("Account security")
+        title.setObjectName("dashboardPanelTitle")
+        description = QLabel(
+            "Verify changes to your contact email and update your sign-in password."
+        )
+        description.setObjectName("mutedText")
+        description.setWordWrap(True)
+        layout.addWidget(title)
+        layout.addWidget(description)
         layout.addWidget(email_group)
         layout.addWidget(password_group)
         layout.addStretch()

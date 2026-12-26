@@ -6,7 +6,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogBut
 from PySide6.QtCore import Qt
 
 from core import scrap, stock
+from ui.animations import connect_busy, run_busy_action, set_action_enabled
 from ui.resizable_table import ResizableTableWidget
+from ui.theme import SPACING, set_button_variant
+from ui.table_helpers import format_timestamp, numeric_item
 
 
 def _spin(decimals=3, maximum=1_000_000_000):
@@ -26,11 +29,12 @@ def _table(headers):
     return table
 
 
-def _fill(table, rows):
+def _fill(table, rows, numeric_columns=()):
     table.setRowCount(len(rows))
     for r, values in enumerate(rows):
         for c, value in enumerate(values):
-            table.setItem(r, c, QTableWidgetItem(str(value)))
+            item = numeric_item(value, emphasize=c in numeric_columns) if c in numeric_columns else QTableWidgetItem(str(value))
+            table.setItem(r, c, item)
 
 
 class ScrapTab(QWidget):
@@ -39,20 +43,25 @@ class ScrapTab(QWidget):
         self.user = user
 
         self.summary = QLabel()
-        self.summary.setStyleSheet("font-size: 15px; font-weight: bold;")
+        self.summary.setObjectName("dashboardSummary")
 
-        # --- add scrap ---
         add_box = QGroupBox("Add scrap")
         self.add_product = QComboBox()
         self.add_weight = _spin()
+        self.add_weight.setSuffix(" kg")
         self.add_value = _spin(2)
+        self.add_value.setSuffix(" PKR")
         self.add_note = QLineEdit()
+        self.add_note.setPlaceholderText("Optional handling note")
         add_btn = QPushButton("Add scrap")
-        add_btn.clicked.connect(self.add_scrap)
+        set_button_variant(add_btn, "primary")
+        connect_busy(add_btn, self.add_scrap, "Adding scrap...")
         add_form = QFormLayout(add_box)
-        add_form.addRow("Product", self.add_product)
-        add_form.addRow("Weight (kg)", self.add_weight)
-        add_form.addRow("Value (PKR, optional)", self.add_value)
+        add_form.setHorizontalSpacing(SPACING["md"])
+        add_form.setVerticalSpacing(SPACING["sm"])
+        add_form.addRow("Product *", self.add_product)
+        add_form.addRow("Weight (kg) *", self.add_weight)
+        add_form.addRow("Estimated value (optional)", self.add_value)
         add_form.addRow("Note", self.add_note)
         add_form.addRow(add_btn)
 
@@ -62,10 +71,13 @@ class ScrapTab(QWidget):
         self.entries = _table([
             "ID", "Product", "Weight (kg)", "Available (kg)", "Value (PKR)", "Note", "Date & time",
         ])
+        for column, width in enumerate((65, 145, 115, 125, 125, 150, 155)):
+            self.entries.setColumnWidth(column, width)
         self.entries.itemSelectionChanged.connect(self.entry_selected)
         self.selected_entry_label = QLabel("Select a scrap entry to sell.")
         self.sell_btn = QPushButton("Sell scrap")
-        self.sell_btn.setEnabled(False)
+        set_button_variant(self.sell_btn, "primary")
+        set_action_enabled(self.sell_btn, False)
         self.sell_btn.clicked.connect(self.sell_scrap)
         entries_header = QHBoxLayout()
         entries_header.addWidget(self.selected_entry_label)
@@ -77,21 +89,27 @@ class ScrapTab(QWidget):
         entries_layout.addLayout(entries_header)
         entries_layout.addWidget(self.entries)
         self.sales = _table(["ID", "Party", "Weight (kg)", "Rate", "Total (PKR)", "Date"])
+        for column, width in enumerate((65, 155, 120, 120, 140, 155)):
+            self.sales.setColumnWidth(column, width)
         tabs = QTabWidget()
         tabs.addTab(entries_tab, "Scrap entries")
         tabs.addTab(self.sales, "Scrap sales")
 
         refresh = QPushButton("Refresh")
-        refresh.clicked.connect(self.refresh)
+        set_button_variant(refresh, "tertiary")
+        connect_busy(refresh, self.refresh, "Refreshing...")
         top = QHBoxLayout()
-        top.addWidget(self.summary)
+        title = QLabel("Scrap management")
+        title.setObjectName("sectionTitle")
+        top.addWidget(title)
         top.addStretch()
         top.addWidget(refresh)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["md"])
         layout.addLayout(top)
+        layout.addWidget(self.summary)
         layout.addLayout(forms)
         layout.addWidget(tabs)
         self.refresh()
@@ -123,21 +141,27 @@ class ScrapTab(QWidget):
             [e["id"], (e.get("products") or {}).get("name") or "Unassigned",
              f"{float(e['weight_kg']):,.3f}", f"{e['available_kg']:,.3f}",
              f"{float(e.get('value') or 0):,.2f}", e.get("note") or "",
-             str(e.get("created_at") or "").replace("T", " ")[:19]] for e in entries])
+             format_timestamp(e.get("created_at"), include_time=True)] for e in entries],
+            numeric_columns=(0, 2, 3, 4))
+        for row in range(self.entries.rowCount()):
+            self.entries.item(row, 6).setTextAlignment(Qt.AlignCenter)
         for row, entry in enumerate(entries):
             self.entries.item(row, 0).setData(Qt.UserRole, entry.get("product_id"))
             self.entries.item(row, 0).setData(Qt.UserRole + 1, entry["id"])
         _fill(self.sales, [
             [x["id"], x["party_name"], f"{float(x['weight_kg']):,.3f}",
              f"{float(x['rate_per_kg']):,.2f}", f"{float(x['total']):,.2f}",
-             str(x["created_at"])[:16]] for x in sales])
+             format_timestamp(x.get("created_at"), include_time=True)] for x in sales],
+            numeric_columns=(0, 2, 3, 4))
+        for row in range(self.sales.rowCount()):
+            self.sales.item(row, 5).setTextAlignment(Qt.AlignCenter)
         self.selected_entry_label.setText("Select a scrap entry to sell.")
-        self.sell_btn.setEnabled(False)
+        set_action_enabled(self.sell_btn, False)
 
     def entry_selected(self):
         row = self.entries.currentRow()
         selected = 0 <= row < self.entries.rowCount()
-        self.sell_btn.setEnabled(False)
+        set_action_enabled(self.sell_btn, False)
         if not selected:
             self.selected_entry_label.setText("Select a scrap entry to sell.")
             return
@@ -146,7 +170,7 @@ class ScrapTab(QWidget):
         name = self.entries.item(row, 1).text()
         self.selected_entry_label.setText(
             f"Selected: {name} | Available: {available:,.3f} kg")
-        self.sell_btn.setEnabled(available > 0)
+        set_action_enabled(self.sell_btn, available > 0)
 
     def add_scrap(self):
         try:
@@ -171,38 +195,58 @@ class ScrapTab(QWidget):
         available = float(self.entries.item(row, 3).text().replace(",", ""))
         dialog = QDialog(self)
         dialog.setWindowTitle(f"Sell scrap - {product_name}")
+        dialog.resize(480, 420)
         party = QLineEdit()
+        party.setPlaceholderText("Buyer or party name")
         weight = _spin()
         weight.setMaximum(available)
+        weight.setSuffix(" kg")
         rate = _spin(2)
+        rate.setSuffix(" PKR/kg")
         note = QLineEdit()
+        note.setPlaceholderText("Optional sale note")
         total = QLabel("Total: PKR 0.00")
+        total.setObjectName("moneyText")
 
         def update_total():
             total.setText(f"Total: PKR {weight.value() * rate.value():,.2f}")
 
         weight.valueChanged.connect(update_total)
         rate.valueChanged.connect(update_total)
-        form = QFormLayout(dialog)
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
+        layout.setSpacing(SPACING["md"])
+        group = QGroupBox("Sale details")
+        form = QFormLayout(group)
+        form.setHorizontalSpacing(SPACING["md"])
+        form.setVerticalSpacing(SPACING["sm"])
         form.addRow("Product", QLabel(product_name))
-        form.addRow("Available (kg)", QLabel(f"{available:,.3f}"))
-        form.addRow("Party name", party)
+        form.addRow("Available to sell", QLabel(f"{available:,.3f} kg"))
+        form.addRow("Party name *", party)
         form.addRow("Weight (kg)", weight)
         form.addRow("Rate per kg (PKR)", rate)
         form.addRow("Note", note)
-        form.addRow(total)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText("Record sale")
+        set_button_variant(buttons.button(QDialogButtonBox.Ok), "primary")
+        set_button_variant(buttons.button(QDialogButtonBox.Cancel), "tertiary")
         buttons.accepted.connect(dialog.accept)
         buttons.rejected.connect(dialog.reject)
-        form.addRow(buttons)
+        layout.addWidget(group)
+        layout.addWidget(total)
+        layout.addWidget(buttons)
         if dialog.exec() != QDialog.Accepted:
             return
 
-        try:
-            scrap.sell_scrap(product_id, party.text(), weight.value(),
-                             rate.value(), note.text(), scrap_id=scrap_id)
-        except Exception as e:
-            QMessageBox.warning(self, "Could not sell scrap", str(e))
-            return
-        self.refresh()
+        def record_sale():
+            try:
+                scrap.sell_scrap(
+                    product_id, party.text(), weight.value(),
+                    rate.value(), note.text(), scrap_id=scrap_id,
+                )
+            except Exception as e:
+                QMessageBox.warning(self, "Could not sell scrap", str(e))
+                return
+            self.refresh()
+
+        run_busy_action(self.sell_btn, record_sale, "Recording sale...")

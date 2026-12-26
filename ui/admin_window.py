@@ -1,20 +1,21 @@
 from ui.portal import Feedback
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QTabWidget, QFrame, QTreeWidget, QTreeWidgetItem, QScrollArea,
 )
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, Signal, QSize
 from ui.products_tab import ProductsTab
 from ui.extras import CalculatorLauncher
 from ui.orders_tab import OrdersTab, ORDER_FILTERS
 from ui.payments_tab import PaymentsTab
-from ui.theme import PORTAL_STYLESHEET
+from ui.theme import PORTAL_STYLESHEET, SHELL_SIDEBAR_WIDTH, SPACING
 from ui.invoices_tab import InvoicesTab
 from ui.quotations_tab import QuotationsTab
 from ui.scrap_tab import ScrapTab
 from ui.dashboard import Dashboard
 from ui.animations import fade_in
 from ui.extra_tabs import InwardTab, LedgerTab, ReportsTab
+from ui.app_header import AppHeader, navigation_icon
 
 
 class AdminWindow(QMainWindow):
@@ -27,36 +28,15 @@ class AdminWindow(QMainWindow):
         self.setMinimumSize(1000, 650)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
-        title = QLabel("STEEL SOLUTIONS")
-        title.setObjectName("brandTitle")
-        subtitle = QLabel("OPERATIONS CONTROL  /  STEEL MANAGEMENT")
-        subtitle.setObjectName("mutedText")
-        who = QLabel("Admin")
-        who.setObjectName("mutedText")
-        out = QPushButton("Logout")
-        out.clicked.connect(self.logout_requested.emit)
-
-        brand = QVBoxLayout()
-        brand.setSpacing(2)
-        brand.addWidget(title)
-        brand.addWidget(subtitle)
-        header = QHBoxLayout()
-        header.setContentsMargins(18, 12, 18, 12)
-        header.setSpacing(14)
-        header.addLayout(brand)
-        header.addStretch()
-        status = QLabel("SYSTEM ONLINE")
-        status.setObjectName("statusText")
-        header.addWidget(status)
-        header.addWidget(who)
-        header.addWidget(out)
-        header_frame = QFrame()
-        header_frame.setObjectName("topBar")
-        header_frame.setLayout(header)
+        header = AppHeader(
+            "Admin",
+            user.get("full_name") or user.get("email") or "Admin",
+        )
+        header.logout_requested.connect(self.logout_requested.emit)
 
         tabs = QTabWidget()
-        tabs.setMinimumWidth(760)
-        dashboard = Dashboard({**user, "full_name": "Admin"})
+        tabs.setMinimumWidth(600)
+        dashboard = Dashboard(user)
         tabs.addTab(dashboard, "Dashboard")
         stock_page = ProductsTab(can_edit=True)
         orders_page = OrdersTab(admin=True, can_delete=user["role"] == "admin")
@@ -78,14 +58,11 @@ class AdminWindow(QMainWindow):
         tabs.addTab(ReportsTab(), "Reports")
         tabs.tabBar().hide()
         menu = QTreeWidget()
-        menu.setFixedWidth(210)
+        menu.setFixedWidth(SHELL_SIDEBAR_WIDTH)
+        menu.setObjectName("adminNavigation")
         menu.setHeaderHidden(True)
         menu.setIndentation(18)
-        menu.setStyleSheet(
-            "QTreeWidget{background:#0f1114;border:0;outline:0}"
-            "QTreeWidget::item{padding:9px 6px}"
-            "QTreeWidget::item:selected{background:#22272e;color:#ff9a4d}"
-        )
+        menu.setIconSize(QSize(18, 18))
         stock_tab_index = tabs.indexOf(stock_page)
         inward_tab_index = tabs.indexOf(inward_page)
         invoice_tab_index = next(
@@ -99,10 +76,12 @@ class AdminWindow(QMainWindow):
                 continue
             label = tabs.tabText(i)
             item = QTreeWidgetItem([label])
+            item.setIcon(0, navigation_icon(self.style(), label))
             item.setData(0, Qt.UserRole, i)
             menu.addTopLevelItem(item)
             if i == stock_tab_index:
                 child = QTreeWidgetItem(["INWARD STOCK"])
+                child.setIcon(0, navigation_icon(self.style(), "INWARD STOCK"))
                 child.setData(0, Qt.UserRole, inward_tab_index)
                 item.addChild(child)
                 item.setExpanded(True)
@@ -120,20 +99,25 @@ class AdminWindow(QMainWindow):
                     order_items[key] = child
                 item.setExpanded(True)
 
+        order_titles = {key: title for key, title, _ in ORDER_FILTERS}
+
         def navigate_to(item, _column=0):
             order_filter = item.data(0, Qt.UserRole + 2)
             if order_filter:
                 tabs.setCurrentIndex(orders_tab_index)
                 orders_page.set_filter(order_filter)
+                header.set_context(f"Orders / {order_titles[order_filter]}")
                 return
             status = item.data(0, Qt.UserRole + 1)
             if status:
                 tabs.setCurrentIndex(invoice_tab_index)
                 invoice_page.set_status(status)
+                header.set_context(f"Invoices / {status}")
                 return
             index = item.data(0, Qt.UserRole)
             if index is not None:
                 tabs.setCurrentIndex(index)
+                header.set_context(tabs.tabText(index))
 
         menu.itemClicked.connect(navigate_to)
         menu.setCurrentItem(menu.topLevelItem(0))
@@ -149,9 +133,9 @@ class AdminWindow(QMainWindow):
         def open_from_dashboard(target):
             navigate_to_label(target)
             if target == "Orders":
-                # The dashboard card counts pending orders, so open that section.
                 orders_page.set_filter("pending")
                 menu.setCurrentItem(order_items["pending"])
+                header.set_context(f"Orders / {order_titles['pending']}")
 
         def refresh_linked_pages():
             stock_page.refresh()
@@ -159,9 +143,13 @@ class AdminWindow(QMainWindow):
             invoices_page.refresh_list()
 
         dashboard.navigate_requested.connect(open_from_dashboard)
-        orders_page.filter_changed.connect(
-            lambda key: menu.setCurrentItem(order_items[key])
-        )
+
+        def sync_order_filter(key):
+            if key in order_items:
+                menu.setCurrentItem(order_items[key])
+                header.set_context(f"Orders / {order_titles[key]}")
+
+        orders_page.filter_changed.connect(sync_order_filter)
         orders_page.orders_changed.connect(refresh_linked_pages)
         orders_page.payments_requested.connect(lambda: navigate_to_label("Payments"))
         tab_area = QScrollArea()
@@ -175,8 +163,10 @@ class AdminWindow(QMainWindow):
 
         root = QWidget()
         lay = QVBoxLayout(root)
-        lay.setContentsMargins(22, 18, 22, 22)
-        lay.setSpacing(14)
-        lay.addWidget(header_frame)
+        lay.setContentsMargins(
+            SPACING["lg"], SPACING["md"], SPACING["lg"], SPACING["lg"]
+        )
+        lay.setSpacing(SPACING["md"])
+        lay.addWidget(header)
         lay.addLayout(body)
         self.setCentralWidget(root)

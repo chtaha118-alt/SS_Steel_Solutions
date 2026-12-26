@@ -13,6 +13,7 @@ fake = types.ModuleType("core.supabase_client")
 fake.supabase = MagicMock()
 sys.modules.setdefault("core.supabase_client", fake)
 
+from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from core import orders  # noqa: E402
@@ -168,6 +169,11 @@ def test_cart_places_all_items_in_one_combined_order(monkeypatch):
     ]]
     assert cart.items == []
     assert cart.total.text() == "Cart: 0 items | Total: PKR 0.00"
+    cart.truck.view.anim.stop()
+    cart.close()
+    cart.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    app.processEvents()
     assert app
 
 

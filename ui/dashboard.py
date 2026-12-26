@@ -1,8 +1,8 @@
-from PySide6.QtCore import QThread, Signal, Qt
-from PySide6.QtGui import QCursor, QColor, QFont, QPainter
+from PySide6.QtCore import QThread, Signal, Qt, QSize, QTimer, QMargins
+from PySide6.QtGui import QCursor, QColor, QPainter, QFont
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton,
-    QGraphicsDropShadowEffect, QToolTip,
+    QToolTip, QStyle,
 )
 from PySide6.QtCharts import (
     QChart, QChartView, QBarSet, QBarSeries, QLineSeries,
@@ -11,6 +11,8 @@ from PySide6.QtCharts import (
 
 from core.dashboard import get_admin_dashboard_metrics, get_sales_vs_received
 from ui.animations import animate
+from ui.theme import COLORS, SPACING, set_button_variant
+from ui.app_header import navigation_icon, tinted_standard_icon
 
 
 class _DashboardWorker(QThread):
@@ -38,73 +40,90 @@ class _DashboardWorker(QThread):
 class DashboardCard(QFrame):
     clicked = Signal()
 
-    def __init__(self, title, target, gradient_start, gradient_end, text_colour,
-                 icon):
+    def __init__(self, title, target, icon_name, metric_type, unit):
         super().__init__()
         self.target = target
-        self.base_y = 0
+        self.metric_type = metric_type
         self.setCursor(QCursor(Qt.PointingHandCursor))
+        self.setFocusPolicy(Qt.StrongFocus)
         self.setObjectName("dashboardCard")
-        self.setStyleSheet(
-            "QFrame#dashboardCard {"
-            f"background:qlineargradient(x1:0,y1:0,x2:1,y2:1,"
-            f"stop:0 {gradient_start}, stop:1 {gradient_end});"
-            "border:0;border-radius:12px;"
-            "}"
-        )
+        self.setProperty("metricType", metric_type)
+        self.setAccessibleName(f"{title}: open {target}")
+        self.setToolTip(f"Open {target}")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(8)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["sm"])
 
-        icon_label = QLabel(icon)
-        icon_label.setAlignment(Qt.AlignRight)
-        icon_label.setStyleSheet(
-            f"color:{text_colour};font-size:22px;font-weight:800;border:0;"
-        )
-        layout.addWidget(icon_label)
-
+        heading_row = QHBoxLayout()
+        heading_row.setSpacing(SPACING["sm"])
+        icon_label = QLabel()
+        icon_label.setObjectName("dashboardCardIcon")
+        icon_label.setFixedSize(20, 20)
+        icon_label.setPixmap(navigation_icon(self.style(), icon_name).pixmap(QSize(18, 18)))
+        heading_row.addWidget(icon_label)
         heading = QLabel(title)
-        heading.setStyleSheet(
-            f"color:{text_colour};font-size:10pt;font-weight:700;border:0;"
-        )
-        layout.addWidget(heading)
+        heading.setObjectName("dashboardCardLabel")
+        heading_row.addWidget(heading, 1)
+        layout.addLayout(heading_row)
 
         self.value = QLabel("--")
-        self.value.setStyleSheet(
-            f"color:{text_colour};font-size:30px;font-weight:800;border:0;"
-        )
-        layout.addWidget(self.value)
+        self.value.setObjectName("dashboardCardValue")
+        layout.addWidget(self.value, 1)
 
-        footer = QLabel("View details  ->")
+        footer_row = QHBoxLayout()
+        footer_row.setSpacing(SPACING["sm"])
+        unit_label = QLabel(unit)
+        unit_label.setObjectName("dashboardCardUnit")
+        footer_row.addWidget(unit_label)
+        footer_row.addStretch()
+        footer = QLabel(f"View {target.lower()}")
+        footer.setObjectName("dashboardCardAction")
         footer.setAlignment(Qt.AlignRight)
-        footer.setStyleSheet(
-            f"color:{text_colour};font-size:9pt;font-weight:600;opacity:0.8;border:0"
-        )
-        layout.addWidget(footer)
+        footer_row.addWidget(footer)
+        layout.addLayout(footer_row)
 
-        self.setFixedHeight(150)
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(22)
-        shadow.setOffset(0, 7)
-        shadow.setColor(QColor(0, 0, 0, 110))
-        self.setGraphicsEffect(shadow)
-        self.shadow = shadow
+        self.setMinimumWidth(145)
+        self.setFixedHeight(140)
 
-    def enterEvent(self, event):
-        self.shadow.setOffset(0, 11)
-        self.shadow.setBlurRadius(28)
-        super().enterEvent(event)
-
-    def leaveEvent(self, event):
-        self.shadow.setOffset(0, 7)
-        self.shadow.setBlurRadius(22)
-        super().leaveEvent(event)
+    def _set_pressed(self, pressed):
+        self.setProperty("pressed", pressed)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self.clicked.emit()
+            self._set_pressed(True)
         super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        was_pressed = self.property("pressed")
+        self._set_pressed(False)
+        if (
+            was_pressed and event.button() == Qt.LeftButton
+            and self.rect().contains(event.position().toPoint())
+        ):
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+            if not event.isAutoRepeat():
+                self._set_pressed(True)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if event.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+            was_pressed = self.property("pressed")
+            self._set_pressed(False)
+            if was_pressed and not event.isAutoRepeat():
+                self.clicked.emit()
+            event.accept()
+            return
+        super().keyReleaseEvent(event)
 
 
 class Dashboard(QWidget):
@@ -114,8 +133,8 @@ class Dashboard(QWidget):
         super().__init__()
         self.user = user
         root = QVBoxLayout(self)
-        root.setContentsMargins(8, 8, 8, 8)
-        root.setSpacing(14)
+        root.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        root.setSpacing(SPACING["md"])
 
         name = (user.get("full_name") or "").strip()
         if not name:
@@ -123,29 +142,47 @@ class Dashboard(QWidget):
         if not name:
             name = "there"
 
-        greeting = QLabel(f"Good to see you, {name}")
-        greeting.setObjectName("sectionTitle")
-        greeting.setStyleSheet("font-size:22px;font-weight:800;")
-        root.addWidget(greeting)
-
-        subheading = QLabel("Here is today's operations overview.")
+        header = QHBoxLayout()
+        header.setSpacing(SPACING["md"])
+        heading_block = QVBoxLayout()
+        heading_block.setSpacing(SPACING["xs"])
+        heading = QLabel("Operations dashboard")
+        heading.setObjectName("sectionTitle")
+        greeting = QLabel(f"Welcome back, {name}")
+        greeting.setObjectName("dashboardWelcome")
+        subheading = QLabel("A clear view of sales, orders, payments and stock.")
         subheading.setObjectName("mutedText")
-        root.addWidget(subheading)
+        heading_block.addWidget(heading)
+        heading_block.addWidget(greeting)
+        heading_block.addWidget(subheading)
+        header.addLayout(heading_block, 1)
+
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.setObjectName("dashboardRefreshButton")
+        self.refresh_button.setIcon(
+            tinted_standard_icon(self.style(), QStyle.SP_BrowserReload)
+        )
+        self.refresh_button.setIconSize(QSize(16, 16))
+        self.refresh_button.setMinimumWidth(112)
+        set_button_variant(self.refresh_button, "secondary")
+        self.refresh_button.clicked.connect(self.load_metrics)
+        header.addWidget(self.refresh_button, 0, Qt.AlignTop)
+        root.addLayout(header)
 
         cards = QHBoxLayout()
-        cards.setSpacing(12)
+        cards.setSpacing(SPACING["md"])
         self.cards = {
             "today_sales": DashboardCard(
-                "Today's sales", "Invoices", "#2414a6", "#5b21d6", "#ffffff", "PKR"
+                "Today's sales", "Invoices", "Invoices", "sales", "PKR"
             ),
             "pending_orders": DashboardCard(
-                "Pending orders", "Orders", "#007c91", "#00b8d4", "#ffffff", "!"
+                "Pending orders", "Orders", "Orders", "orders", "OPEN"
             ),
             "pending_payments": DashboardCard(
-                "Pending payments", "Payments", "#ffb800", "#ffd60a", "#071e3d", "Rs"
+                "Pending payments", "Payments", "Payments", "payments", "OPEN"
             ),
             "low_stock": DashboardCard(
-                "Low stock", "Stock", "#d6105c", "#ff2e7e", "#ffffff", "!"
+                "Low stock", "Stock", "Stock", "stock", "ITEMS"
             ),
         }
         for card in self.cards.values():
@@ -154,23 +191,29 @@ class Dashboard(QWidget):
         root.addLayout(cards)
 
         chart_section = QFrame()
-        chart_section.setStyleSheet(
-            "QFrame{background:#15191c;border:1px solid #343b40;border-radius:12px}"
-        )
+        chart_section.setObjectName("dashboardChartPanel")
         chart_layout = QVBoxLayout(chart_section)
-        chart_layout.setContentsMargins(14, 12, 14, 12)
-        chart_layout.setSpacing(8)
+        chart_layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        chart_layout.setSpacing(SPACING["sm"])
 
         chart_header = QHBoxLayout()
+        chart_heading = QVBoxLayout()
+        chart_heading.setSpacing(SPACING["xs"])
         chart_title = QLabel("Sales vs money received")
-        chart_title.setStyleSheet("font-size:16px;font-weight:800;border:0")
-        chart_header.addWidget(chart_title)
+        chart_title.setObjectName("dashboardPanelTitle")
+        chart_subtitle = QLabel("Daily invoiced sales compared with confirmed payments.")
+        chart_subtitle.setObjectName("dashboardPanelSubtitle")
+        chart_heading.addWidget(chart_title)
+        chart_heading.addWidget(chart_subtitle)
+        chart_header.addLayout(chart_heading)
         chart_header.addStretch()
         self.period_buttons = {}
         for days in (7, 30):
             button = QPushButton(f"{days} days")
+            button.setObjectName("dashboardPeriodButton")
             button.setCheckable(True)
-            button.setFixedHeight(32)
+            button.setFixedSize(78, 34)
+            set_button_variant(button, "tertiary")
             button.clicked.connect(lambda checked=False, d=days: self.set_period(d))
             self.period_buttons[days] = button
             chart_header.addWidget(button)
@@ -178,24 +221,22 @@ class Dashboard(QWidget):
         chart_layout.addLayout(chart_header)
 
         totals = QHBoxLayout()
-        totals.setSpacing(10)
+        totals.setSpacing(SPACING["sm"])
         self.total_labels = {}
-        for key, title, colour in (
-            ("billed", "Billed", "#5b7cfa"),
-            ("received", "Received", "#00b8d4"),
-            ("difference", "Difference", "#f4b740"),
+        for key, title in (
+            ("billed", "Billed"),
+            ("received", "Received"),
+            ("difference", "Difference"),
         ):
             box = QFrame()
-            box.setStyleSheet(
-                f"QFrame{{background:#1c2023;border:1px solid #454b50;"
-                f"border-left:3px solid {colour};border-radius:8px}}"
-            )
+            box.setObjectName("dashboardMetric")
+            box.setProperty("metricType", key)
             box_layout = QVBoxLayout(box)
-            box_layout.setContentsMargins(12, 8, 12, 8)
+            box_layout.setContentsMargins(SPACING["md"], SPACING["sm"], SPACING["md"], SPACING["sm"])
             name = QLabel(title)
-            name.setStyleSheet("color:#aeb8c2;font-size:9pt;border:0")
+            name.setObjectName("mutedText")
             value = QLabel("PKR 0")
-            value.setStyleSheet("font-size:15px;font-weight:800;border:0")
+            value.setObjectName("dashboardTotalValue")
             box_layout.addWidget(name)
             box_layout.addWidget(value)
             totals.addWidget(box)
@@ -204,37 +245,35 @@ class Dashboard(QWidget):
 
         self.chart = QChart()
         self.chart.setBackgroundVisible(False)
+        self.chart.setMargins(QMargins(8, 4, 8, 4))
         self.chart.setAnimationOptions(QChart.SeriesAnimations)
         self.chart.legend().setVisible(True)
-        self.chart.legend().setLabelColor(QColor("#e8edf2"))
+        self.chart.legend().setLabelColor(QColor(COLORS["text"]))
+        self.chart.legend().setAlignment(Qt.AlignBottom)
 
         self.chart_view = QChartView(self.chart)
         self.chart_view.setRenderHint(QPainter.Antialiasing)
-        self.chart_view.setMinimumHeight(280)
+        self.chart_view.setMinimumHeight(300)
         self.chart_view.setStyleSheet("border:0;background:transparent")
         chart_layout.addWidget(self.chart_view)
 
-        self.empty_chart = QLabel("No sales or payments have been recorded for this period.")
+        self.empty_chart = QLabel("Loading sales and payment activity...")
+        self.empty_chart.setObjectName("chartEmptyState")
         self.empty_chart.setAlignment(Qt.AlignCenter)
-        self.empty_chart.setMinimumHeight(280)
-        self.empty_chart.setStyleSheet(
-            "color:#aeb8c2;font-size:12pt;border:1px dashed #454b50;border-radius:8px"
-        )
-        self.empty_chart.hide()
+        self.empty_chart.setWordWrap(True)
+        self.empty_chart.setMinimumHeight(300)
+        self.chart_view.hide()
         chart_layout.addWidget(self.empty_chart)
 
         root.addWidget(chart_section)
 
         self.status = QLabel("")
-        self.status.setObjectName("mutedText")
+        self.status.setObjectName("dashboardStatus")
         root.addWidget(self.status)
+        self._status_timer = QTimer(self)
+        self._status_timer.setSingleShot(True)
+        self._status_timer.timeout.connect(self._clear_status)
 
-        refresh = QPushButton("Refresh")
-        refresh.clicked.connect(self.load_metrics)
-        actions = QHBoxLayout()
-        actions.addStretch()
-        actions.addWidget(refresh)
-        root.addLayout(actions)
         root.addStretch(1)
         self.selected_days = 7
         self._worker = None
@@ -243,6 +282,7 @@ class Dashboard(QWidget):
         self._last_chart_days = None
         self._metrics_error = None
         self._chart_error = None
+        self._last_operation = "Dashboard updated."
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -251,8 +291,15 @@ class Dashboard(QWidget):
     def load_metrics(self):
         if self._worker is not None:
             self._refresh_pending = True
+            self.status.setText("Refresh queued; finishing the current update...")
+            self._set_refresh_busy(True)
             return
+        self._set_refresh_busy(True)
         self._start_worker(load_metrics=True)
+
+    def _set_refresh_busy(self, busy):
+        self.refresh_button.setEnabled(not busy)
+        self.refresh_button.setText("Refreshing..." if busy else "Refresh")
 
     def _start_worker(self, load_metrics):
         if self._worker is not None:
@@ -264,9 +311,14 @@ class Dashboard(QWidget):
         if load_metrics:
             self._metrics_error = None
             self._chart_error = None
+            self._last_operation = "Dashboard updated."
+            self._status_timer.stop()
+            self.status.setText("Refreshing dashboard data...")
         else:
             self._chart_error = None
-        self.status.setText("Loading dashboard...")
+            self._last_operation = "Chart updated."
+            self._status_timer.stop()
+            self.status.setText(f"Loading {self.selected_days}-day chart...")
         worker = _DashboardWorker(self.selected_days, load_metrics, self)
         worker.metrics_loaded.connect(self._display_metrics)
         worker.chart_loaded.connect(self._display_chart)
@@ -276,13 +328,10 @@ class Dashboard(QWidget):
         worker.start()
 
     def _display_metrics(self, metrics):
-        self.status.setText("")
         animate(
             self,
             float(metrics["today_sales"]),
-            lambda value: self.cards["today_sales"].value.setText(
-                f"PKR {value:,.2f}"
-            ),
+            lambda value: self.cards["today_sales"].value.setText(f"{value:,.2f}"),
             ms=250,
         )
         animate(
@@ -321,12 +370,11 @@ class Dashboard(QWidget):
             return
         self._last_chart_days = days
         self._chart_error = None
-        self.status.setText(self._metrics_error or "")
 
         billed = [float(data["billed"][day]) for day in data["dates"]]
         received = [float(data["received"][day]) for day in data["dates"]]
         labels = [
-            day.strftime("%d %b") if days == 7 else day.strftime("%d")
+            day.strftime("%d %b")
             for day in data["dates"]
         ]
 
@@ -339,7 +387,9 @@ class Dashboard(QWidget):
             self._last_chart_days = days
             self._chart_error = f"Could not load sales chart: {error}"
             self.chart_view.hide()
-            self.empty_chart.setText("Could not load sales chart. Use Refresh to try again.")
+            self.empty_chart.setText(
+                "Sales chart unavailable. Use Refresh to try again."
+            )
             self.empty_chart.show()
         self.status.setText(self._metrics_error or self._chart_error or "")
 
@@ -357,7 +407,19 @@ class Dashboard(QWidget):
             self._chart_reload_pending = False
             self.load_chart()
         else:
-            self.status.setText(self._metrics_error or self._chart_error or "")
+            self._set_refresh_busy(False)
+            self.status.setText(
+                self._metrics_error or self._chart_error or self._last_operation
+            )
+            if not self._metrics_error and not self._chart_error:
+                self._status_timer.start(3000)
+
+    def _clear_status(self):
+        if self._worker is None and self.status.text() in (
+            "Dashboard updated.",
+            "Chart updated.",
+        ):
+            self.status.clear()
 
     def _render_chart(self, data, billed, received, labels):
         self.total_labels["billed"].setText(
@@ -387,8 +449,8 @@ class Dashboard(QWidget):
             self.chart.removeAxis(axis)
 
         billed_set = QBarSet("Billed")
-        billed_set.setColor(QColor("#5b7cfa"))
-        billed_set.setBorderColor(QColor("#7f98ff"))
+        billed_set.setColor(QColor(COLORS["orange"]))
+        billed_set.setBorderColor(QColor(COLORS["orange_hover"]))
         billed_set.append(billed)
         billed_set.hovered.connect(
             lambda status, index: self.show_bar_hover(
@@ -403,9 +465,9 @@ class Dashboard(QWidget):
 
         received_series = QLineSeries()
         received_series.setName("Received")
-        received_series.setColor(QColor("#00d4ff"))
+        received_series.setColor(QColor(COLORS["steel_blue"]))
         pen = received_series.pen()
-        pen.setWidth(3)
+        pen.setWidth(2)
         received_series.setPen(pen)
         received_series.setPointsVisible(True)
         for index, amount in enumerate(received):
@@ -419,10 +481,19 @@ class Dashboard(QWidget):
 
         x_axis = QCategoryAxis()
         x_axis.setLabelsPosition(QCategoryAxis.AxisLabelsPositionOnValue)
-        x_axis.setLabelsColor(QColor("#aeb8c2"))
+        x_axis.setLabelsColor(QColor(COLORS["secondary_text"]))
+        x_axis.setLabelsFont(QFont("Segoe UI", 8))
+        x_axis.setLinePenColor(QColor(COLORS["border"]))
         x_axis.setGridLineVisible(False)
-        for index, label in enumerate(labels):
-            x_axis.append(label, index)
+        if len(labels) > 7:
+            label_indices = sorted({
+                round(step * (len(labels) - 1) / 6)
+                for step in range(7)
+            })
+        else:
+            label_indices = range(len(labels))
+        for index in label_indices:
+            x_axis.append(labels[index], index)
         x_axis.setRange(0, max(len(labels) - 1, 1))
         self.chart.addAxis(x_axis, Qt.AlignBottom)
         bar_series.attachAxis(x_axis)
@@ -432,8 +503,12 @@ class Dashboard(QWidget):
         y_max = max(maximum * 1.15, 100)
         y_axis = QCategoryAxis()
         y_axis.setLabelsPosition(QCategoryAxis.AxisLabelsPositionOnValue)
-        y_axis.setLabelsColor(QColor("#aeb8c2"))
-        y_axis.setGridLineColor(QColor("#343b40"))
+        y_axis.setLabelsColor(QColor(COLORS["secondary_text"]))
+        y_axis.setLabelsFont(QFont("Segoe UI", 8))
+        y_axis.setLinePenColor(QColor(COLORS["border"]))
+        y_axis.setTitleText("PKR")
+        y_axis.setTitleFont(QFont("Segoe UI", 8))
+        y_axis.setGridLineColor(QColor(COLORS["border"]))
         y_axis.setRange(0, y_max)
         for fraction in (0.0, 0.25, 0.5, 0.75, 1.0):
             y_axis.append(self.compact_amount(y_max * fraction), y_max * fraction)
@@ -442,7 +517,7 @@ class Dashboard(QWidget):
         received_series.attachAxis(y_axis)
 
         self.chart.legend().setVisible(True)
-        self.chart.legend().setLabelColor(QColor("#e8edf2"))
+        self.chart.legend().setLabelColor(QColor(COLORS["text"]))
 
     @staticmethod
     def compact_amount(amount):

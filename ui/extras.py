@@ -4,13 +4,16 @@ from PySide6.QtGui import QDesktopServices, QPainter, QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
                                QComboBox, QDoubleSpinBox, QListWidget, QDialog,
                                QFileDialog, QAbstractItemView, QPlainTextEdit,
-                               QMessageBox, QTableWidgetItem)
+                               QMessageBox, QTableWidgetItem, QGroupBox)
 from core import quotations
 from core.stock import list_products
 from reports.quotation_pdf import build_quotation_pdf
 from ui.resizable_table import ResizableTableWidget
 from ui.steel_art import draw_steel, kind_of, tooltip
 from ui.calculator_widget import CalculatorWidget
+from ui.theme import COLORS, SPACING, set_button_variant
+from ui.table_helpers import status_item
+from ui.animations import connect_busy
 
 DEFAULTS = ["Rod", "Channel", "Angle", "Sheet", "Beam", "Pipe", "Coil", "Plate"]
 
@@ -42,25 +45,25 @@ class TruckView(QWidget):
             p.setBrush(QColor(colour))
             p.drawRoundedRect(QRectF(x, y, w, h), radius, radius)
 
-        box("#3a414b", 0, 262, 900, 5)
-        box("#ff7a1a", 20, 205, 620, 18)                 # flatbed
-        box("#c9d1da", 650, 90, 125, 140, 18)            # cab
-        box("#8ec9ee", 705, 105, 58, 50, 8)              # window
-        box("#ff7a1a", 650, 190, 135, 14)
+        box(COLORS["border"], 0, 262, 900, 5)
+        box(COLORS["orange"], 20, 205, 620, 18)
+        box(COLORS["secondary_text"], 650, 90, 125, 140, 18)
+        box(COLORS["steel_blue"], 705, 105, 58, 50, 8)
+        box(COLORS["orange"], 650, 190, 135, 14)
         for x in (90, 160, 520, 590, 720):
-            box("#0b0d0f", x - 32, 203, 64, 64, 32)
-            box("#aab4c0", x - 13, 222, 26, 26, 13)
+            box(COLORS["background"], x - 32, 203, 64, 64, 32)
+            box(COLORS["secondary_text"], x - 13, 222, 26, 26, 13)
         for i, (name, _t) in enumerate(self.load):
             newest = i == len(self.load) - 1 and self.scrap is None
             x = 26 + (i % 5) * 122
             y = 128 - (i // 5) * 78 - ((1 - self.t) * 90 if newest else 0)
-            box("#22272e", x, y, 118, 76)
+            box(COLORS["elevated"], x, y, 118, 76)
             draw_steel(p, QRectF(x + 9, y + 2, 100, 60), kind_of(name))
-            p.setPen(QColor("#ffffff"))
+            p.setPen(QColor(COLORS["text"]))
             p.drawText(QRectF(x, y + 60, 118, 16), Qt.AlignCenter, name[:18])
-        box("#5c6370", 815, 205, 70, 58)                 # scrap bucket
-        box("#ff7a1a", 810, 198, 80, 10, 3)
-        p.setPen(QColor("#ffffff"))
+        box(COLORS["border"], 815, 205, 70, 58)
+        box(COLORS["orange"], 810, 198, 80, 10, 3)
+        p.setPen(QColor(COLORS["text"]))
         p.drawText(QRectF(815, 215, 70, 40), Qt.AlignCenter, "SCRAP")
         if self.scrap and self.t < 1:                    # removed cargo arcs into bucket
             x = 300 + 500 * self.t
@@ -89,11 +92,18 @@ class CargoTruck(QWidget):
             controls.addWidget(self.tonnes)
             for text, action in (("Load on truck", self.add), ("Remove selected", self.remove)):
                 button = QPushButton(text)
+                set_button_variant(
+                    button, "primary" if text == "Load on truck" else "danger"
+                )
                 button.clicked.connect(action)
                 controls.addWidget(button)
-        self.view, self.items = TruckView(), QListWidget(maximumHeight=110, styleSheet="background:#0f1114;border:1px solid #353c45")
+        self.view = TruckView()
+        self.items = QListWidget(maximumHeight=110)
+        self.items.setObjectName("truckItemList")
         self.meter = QLabel("0.0 t of 10 t")
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        lay.setSpacing(SPACING["sm"])
         if interactive:
             lay.addLayout(controls)
         lay.addWidget(self.view, 1)
@@ -152,8 +162,10 @@ class MaterialQueryTab(QWidget):
             "Describe your project, what you need, and any known dimensions or requirements."
         )
         self.request_text.setMaximumHeight(130)
+        self.request_text.setMinimumHeight(96)
         send_button = QPushButton("Send query to admin")
-        send_button.clicked.connect(self.submit_query)
+        set_button_variant(send_button, "primary")
+        connect_busy(send_button, self.submit_query, "Sending query...")
 
         self.query_table = ResizableTableWidget(0, 3)
         self.query_table.setHorizontalHeaderLabels(["Your request", "Submitted", "Status"])
@@ -164,10 +176,40 @@ class MaterialQueryTab(QWidget):
         self.query_table.itemSelectionChanged.connect(self.update_download_button)
 
         self.download_button = QPushButton("Download quotation PDF")
+        set_button_variant(self.download_button, "secondary")
         self.download_button.setEnabled(False)
         self.download_button.clicked.connect(self.download_quotation)
         refresh_button = QPushButton("Refresh")
+        set_button_variant(refresh_button, "tertiary")
         refresh_button.clicked.connect(self.refresh)
+
+        request_group = QGroupBox("Project requirements")
+        request_layout = QVBoxLayout(request_group)
+        request_layout.setSpacing(SPACING["sm"])
+        request_hint = QLabel(
+            "Share the material and dimensions you need. The admin team can respond "
+            "with a quotation."
+        )
+        request_hint.setObjectName("mutedText")
+        request_hint.setWordWrap(True)
+        request_layout.addWidget(request_hint)
+        request_layout.addWidget(self.request_text)
+        request_actions = QHBoxLayout()
+        request_actions.addStretch()
+        request_actions.addWidget(send_button)
+        request_layout.addLayout(request_actions)
+
+        query_group = QGroupBox("Requests and quotations")
+        query_layout = QVBoxLayout(query_group)
+        query_layout.setSpacing(SPACING["sm"])
+        self.query_count = QLabel("Your submitted requests")
+        self.query_count.setObjectName("mutedText")
+        self.empty_note = QLabel("Your submitted requests will appear here.")
+        self.empty_note.setObjectName("tableEmptyState")
+        self.empty_note.setAlignment(Qt.AlignCenter)
+        query_layout.addWidget(self.query_count)
+        query_layout.addWidget(self.empty_note)
+        query_layout.addWidget(self.query_table, 1)
 
         actions = QHBoxLayout()
         actions.addWidget(self.download_button)
@@ -175,11 +217,10 @@ class MaterialQueryTab(QWidget):
         actions.addWidget(refresh_button)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel("WHAT ARE YOU PLANNING TO MAKE?"))
-        layout.addWidget(self.request_text)
-        layout.addWidget(send_button)
-        layout.addWidget(QLabel("Your requests and quotations"))
-        layout.addWidget(self.query_table, 1)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["md"])
+        layout.addWidget(request_group)
+        layout.addWidget(query_group, 1)
         layout.addLayout(actions)
         self.refresh()
 
@@ -206,7 +247,15 @@ class MaterialQueryTab(QWidget):
             self.queries = quotations.list_customer_queries()
         except Exception as e:
             QMessageBox.warning(self, "Could not load your queries", str(e))
+            self.query_count.setText("Requests could not be loaded.")
+            self.empty_note.setText("Could not load requests. Try refreshing.")
+            self.empty_note.show()
             return
+        self.query_count.setText(
+            f"{len(self.queries)} request{'s' if len(self.queries) != 1 else ''}"
+        )
+        self.empty_note.setText("No material requests yet.")
+        self.empty_note.setVisible(not self.queries)
         self.query_table.setRowCount(len(self.queries))
         for row_index, query in enumerate(self.queries):
             status = (
@@ -219,9 +268,11 @@ class MaterialQueryTab(QWidget):
                 status,
             ]
             for column, value in enumerate(values):
-                self.query_table.setItem(
-                    row_index, column, QTableWidgetItem(str(value))
+                item = (
+                    status_item(value) if column == 2
+                    else QTableWidgetItem(str(value))
                 )
+                self.query_table.setItem(row_index, column, item)
         self.download_button.setEnabled(False)
 
     def update_download_button(self):
@@ -261,8 +312,10 @@ class CalculatorLauncher(QWidget):
         super().__init__()
         self.dialog = None
         button = QPushButton("Open Weight Calculator")
+        set_button_variant(button, "primary")
         button.clicked.connect(self.open)
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
         lay.addWidget(button, 0, Qt.AlignCenter)
 
     def open(self):

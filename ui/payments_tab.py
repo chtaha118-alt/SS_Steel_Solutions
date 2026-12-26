@@ -5,7 +5,10 @@ from PySide6.QtWidgets import (QAbstractItemView, QFormLayout, QHBoxLayout,
                                QTableWidgetItem, QVBoxLayout, QWidget, QGroupBox)
 
 from core import payments
+from ui.animations import connect_busy, run_busy_action
 from ui.resizable_table import ResizableTableWidget
+from ui.theme import SPACING, set_button_variant
+from ui.table_helpers import format_timestamp, numeric_item
 
 
 class PaymentsTab(QWidget):
@@ -22,30 +25,46 @@ class PaymentsTab(QWidget):
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setAlternatingRowColors(True)
         self.table.verticalHeader().setVisible(False)
+        for column, width in enumerate((75, 82, 155, 105, 130, 135, 155)):
+            self.table.setColumnWidth(column, width)
 
         controls = QHBoxLayout()
-        controls.setSpacing(8)
+        controls.setSpacing(SPACING["sm"])
         refresh = QPushButton("Refresh")
-        refresh.clicked.connect(self.refresh)
+        set_button_variant(refresh, "tertiary")
+        connect_busy(refresh, self.refresh, "Refreshing...")
         self.view_receipt = QPushButton("View receipt")
+        set_button_variant(self.view_receipt, "secondary")
         self.view_receipt.clicked.connect(self.open_receipt)
         confirm = QPushButton("Confirm payment")
-        confirm.clicked.connect(lambda: self.review(True))
+        set_button_variant(confirm, "primary")
+        confirm.clicked.connect(lambda: self.review(True, confirm))
         reject = QPushButton("Reject payment")
-        reject.clicked.connect(lambda: self.review(False))
+        set_button_variant(reject, "danger")
+        reject.clicked.connect(lambda: self.review(False, reject))
         controls.addWidget(refresh)
+        controls.addStretch()
         controls.addWidget(self.view_receipt)
         controls.addWidget(confirm)
         controls.addWidget(reject)
-        controls.addStretch()
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["md"])
+        heading_row = QHBoxLayout()
+        heading = QLabel("Payment review")
+        heading.setObjectName("sectionTitle")
+        self.summary = QLabel("Loading pending payments...")
+        self.summary.setObjectName("mutedText")
+        heading_row.addWidget(heading)
+        heading_row.addStretch()
+        heading_row.addWidget(self.summary)
+        layout.addLayout(heading_row)
         instructions = QLabel(
-            "Confirm bank transfers after checking the receipt. Confirm cash only after an admin "
-            "receive it. Confirmed advance payment is required before delivery."
+            "Review submitted payments. Verify bank receipts and confirm cash only after it has "
+            "been received."
         )
+        instructions.setObjectName("mutedText")
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
         layout.addLayout(controls)
@@ -57,16 +76,21 @@ class PaymentsTab(QWidget):
             self.account_name = QLineEdit()
             self.account_number = QLineEdit()
             self.iban = QLineEdit()
+            self.bank_name.setPlaceholderText("Bank name")
+            self.account_name.setPlaceholderText("Account holder")
+            self.account_number.setPlaceholderText("Account number")
+            self.iban.setPlaceholderText("IBAN (if applicable)")
             form = QFormLayout(bank_group)
-            form.setHorizontalSpacing(12)
-            form.setVerticalSpacing(8)
+            form.setHorizontalSpacing(SPACING["md"])
+            form.setVerticalSpacing(SPACING["sm"])
             form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
             form.addRow("Bank", self.bank_name)
             form.addRow("Account name", self.account_name)
             form.addRow("Account number", self.account_number)
             form.addRow("IBAN", self.iban)
             save_bank = QPushButton("Save bank details")
-            save_bank.clicked.connect(self.save_bank_details)
+            set_button_variant(save_bank, "primary")
+            connect_busy(save_bank, self.save_bank_details, "Saving details...")
             form.addRow(save_bank)
             layout.addWidget(bank_group)
             self.load_bank_details()
@@ -76,18 +100,31 @@ class PaymentsTab(QWidget):
         try:
             self.rows = payments.list_pending_payments()
         except Exception as e:
+            self.summary.setText("Pending payment list unavailable.")
             QMessageBox.warning(self, "Payments", f"Could not load pending payments:\n{e}")
             return
+        self.summary.setText(
+            f"{len(self.rows)} pending payment(s)"
+            if self.rows else "No pending payments."
+        )
         self.table.setRowCount(len(self.rows))
         for row_index, payment in enumerate(self.rows):
             values = [
                 payment["id"], payment.get("order_id", ""),
-                payment.get("customer_name", ""), payment["payment_stage"],
-                payment["payment_method"], f"{float(payment['amount']):,.2f}",
-                payment.get("paid_at", ""),
+                payment.get("customer_name", ""), payment["payment_stage"].title(),
+                payment["payment_method"].replace("_", " ").title(),
+                f"{float(payment['amount']):,.2f}",
+                format_timestamp(payment.get("paid_at"), include_time=True),
             ]
             for column, value in enumerate(values):
-                self.table.setItem(row_index, column, QTableWidgetItem(str(value)))
+                item = (
+                    numeric_item(value, emphasize=column == 5)
+                    if column in (0, 1, 5) else
+                    QTableWidgetItem(str(value))
+                )
+                if column in (3, 4, 6):
+                    item.setTextAlignment(Qt.AlignCenter)
+                self.table.setItem(row_index, column, item)
 
     def selected_payment(self):
         selected = self.table.selectionModel().selectedRows()
@@ -116,7 +153,7 @@ class PaymentsTab(QWidget):
         if not QDesktopServices.openUrl(QUrl(url)):
             QMessageBox.warning(self, "Payment receipt", "Could not open the receipt link.")
 
-    def review(self, confirm):
+    def review(self, confirm, busy_button=None):
         payment = self.selected_payment()
         if not payment:
             return
@@ -126,12 +163,19 @@ class PaymentsTab(QWidget):
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         ) != QMessageBox.Yes:
             return
-        try:
-            payments.review_payment(payment["id"], confirm)
-        except Exception as e:
-            QMessageBox.warning(self, "Could not review payment", str(e))
-            return
-        self.refresh()
+
+        def apply_review():
+            try:
+                payments.review_payment(payment["id"], confirm)
+            except Exception as e:
+                QMessageBox.warning(self, "Could not review payment", str(e))
+                return
+            self.refresh()
+
+        if busy_button is not None:
+            run_busy_action(busy_button, apply_review, "Reviewing...")
+        else:
+            apply_review()
 
     def load_bank_details(self):
         try:

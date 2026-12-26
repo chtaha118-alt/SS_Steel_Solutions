@@ -1,12 +1,13 @@
 """Weight calculator tab, shared by Admin and Customer windows."""
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QComboBox,
                                QDoubleSpinBox, QSpinBox, QLabel, QPushButton,
-                               QHBoxLayout)
+                               QHBoxLayout, QGroupBox)
 from PySide6.QtCore import Qt
 from core.weight_calculator import calculate
 from core.product_dimensions import (
     LINEAR_UNITS, TYPES, convert_linear_dimension,
 )
+from ui.theme import SPACING, set_button_variant
 
 
 class CalculatorWidget(QWidget):
@@ -23,8 +24,8 @@ class CalculatorWidget(QWidget):
         self.type_box.currentIndexChanged.connect(self.build_fields)
 
         self.form = QFormLayout()
-        self.form.setHorizontalSpacing(12)
-        self.form.setVerticalSpacing(10)
+        self.form.setHorizontalSpacing(SPACING["md"])
+        self.form.setVerticalSpacing(SPACING["sm"])
         self.form.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.qty = QSpinBox()
         self.qty.setRange(1, 1_000_000)
@@ -35,28 +36,46 @@ class CalculatorWidget(QWidget):
         self.price.setSuffix(" / kg")
 
         btn = QPushButton("Calculate")
+        set_button_variant(btn, "primary")
         btn.clicked.connect(self.run)
         self.result = QLabel("")
+        self.result.setObjectName("calculatorResult")
         self.result.setWordWrap(True)
-        self.result.setStyleSheet("font-size: 24px; font-weight: 700; color: #ff9a4d; background: #1c2025; border-radius: 10px; padding: 18px;")
+        self.result.setProperty("errorState", False)
 
         top = QFormLayout()
-        top.setHorizontalSpacing(12)
-        top.setVerticalSpacing(10)
+        top.setHorizontalSpacing(SPACING["md"])
+        top.setVerticalSpacing(SPACING["sm"])
         top.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         top.addRow("Steel type", self.type_box)
+        specification_group = QGroupBox("Steel specification")
+        specification_layout = QVBoxLayout(specification_group)
+        specification_layout.setSpacing(SPACING["sm"])
+        specification_layout.addLayout(top)
+        specification_layout.addLayout(self.form)
+
+        quantity_group = QGroupBox("Quantity and optional price")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
-        layout.addLayout(top)
-        layout.addLayout(self.form)
+        layout.setContentsMargins(SPACING["md"], SPACING["md"], SPACING["md"], SPACING["md"])
+        layout.setSpacing(SPACING["md"])
         bottom = QFormLayout()
-        bottom.setHorizontalSpacing(12)
-        bottom.setVerticalSpacing(10)
+        bottom.setHorizontalSpacing(SPACING["md"])
+        bottom.setVerticalSpacing(SPACING["sm"])
         bottom.setLabelAlignment(Qt.AlignRight | Qt.AlignVCenter)
         bottom.addRow("Quantity (pieces)", self.qty)
         bottom.addRow("Price (optional)", self.price)
-        layout.addLayout(bottom)
+        quantity_group.setLayout(bottom)
+        title = QLabel("Weight calculator")
+        title.setObjectName("dashboardPanelTitle")
+        description = QLabel(
+            "Estimate steel weight and, when a rate is provided, material cost."
+        )
+        description.setObjectName("mutedText")
+        description.setWordWrap(True)
+        layout.addWidget(title)
+        layout.addWidget(description)
+        layout.addWidget(specification_group)
+        layout.addWidget(quantity_group)
         layout.addWidget(btn)
         layout.addWidget(self.result)
         layout.addStretch()
@@ -123,10 +142,14 @@ class CalculatorWidget(QWidget):
             one = calculate(key, **dims)
             total = calculate(key, qty=self.qty.value(), **dims)
         except ValueError as e:
-            self.result.setStyleSheet("font-size: 15px; padding: 8px; color: #c0392b;")
+            self.result.setProperty("errorState", True)
+            self.result.style().unpolish(self.result)
+            self.result.style().polish(self.result)
             self.result.setText(f"Check your values: {e}")
             return
-        self.result.setStyleSheet("font-size: 15px; padding: 8px;")
+        self.result.setProperty("errorState", False)
+        self.result.style().unpolish(self.result)
+        self.result.style().polish(self.result)
         text = (f"Weight per piece: {one:,.3f} kg\n"
                 f"Total weight: {total:,.3f} kg  ({total / 1000:,.3f} tons)")
         if self.price.value() > 0:

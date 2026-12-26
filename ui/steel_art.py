@@ -1,6 +1,7 @@
 """Drawn steel shapes, shared by the truck loader and hover previews."""
 from PySide6.QtCore import Qt, QRectF, QBuffer, QByteArray, QIODevice
 from PySide6.QtGui import QPainter, QColor, QPen, QPixmap
+from ui.theme import COLORS
 
 KINDS = (("channel", "channel"), ("angle", "angle"), ("sheet", "sheet"), ("plate", "plate"),
          ("coil", "coil"), ("beam", "beam"), ("girder", "beam"), ("pipe", "pipe"),
@@ -15,7 +16,7 @@ def draw_steel(p, r, kind):
     p.save()
     p.translate(r.x(), r.y())
     p.scale(r.width() / 100, r.height() / 80)
-    edge, fill = QPen(QColor("#e8edf2"), 2), QColor("#7d8896")
+    edge, fill = QPen(QColor(COLORS["text"]), 2), QColor(COLORS["steel_blue"])
     p.setPen(edge)
     p.setBrush(fill)
     if kind in ("rod", "pipe"):
@@ -26,7 +27,7 @@ def draw_steel(p, r, kind):
                 p.setBrush(fill)
                 p.drawEllipse(QRectF(x, y, d, d))
                 if kind == "pipe":
-                    p.setBrush(QColor("#14171b"))
+                    p.setBrush(QColor(COLORS["background"]))
                     p.drawEllipse(QRectF(x + 6, y + 6, d - 12, d - 12))
     elif kind in ("sheet", "plate"):
         h, n = (5, 9) if kind == "sheet" else (16, 3)
@@ -35,7 +36,7 @@ def draw_steel(p, r, kind):
     elif kind == "coil":
         for x in (4, 52):
             for d in (44, 30, 16):
-                p.setBrush(QColor("#14171b") if d == 16 else fill)
+                p.setBrush(QColor(COLORS["background"]) if d == 16 else fill)
                 p.drawEllipse(QRectF(x + (44 - d) / 2, 30 + (44 - d) / 2, d, d))
     elif kind in ("beam", "channel", "angle"):
         parts = {"beam": [(0, 0, 40, 9), (15, 9, 10, 44), (0, 53, 40, 9)],
@@ -44,7 +45,7 @@ def draw_steel(p, r, kind):
         p.setPen(Qt.NoPen)
         for dx in (5, 55):
             for x, y, w, h in parts:
-                p.setBrush(QColor("#aab4c0"))
+                p.setBrush(QColor(COLORS["secondary_text"]))
                 p.drawRect(QRectF(dx + x, 14 + y, w, h))
     else:
         p.drawRoundedRect(QRectF(6, 18, 88, 58), 4, 4)
@@ -54,7 +55,7 @@ def draw_steel(p, r, kind):
 def tooltip(name):
     """Rich-text tooltip holding a picture of the product."""
     pix = QPixmap(200, 160)
-    pix.fill(QColor("#1c2025"))
+    pix.fill(QColor(COLORS["surface"]))
     p = QPainter(pix)
     p.setRenderHint(QPainter.Antialiasing)
     draw_steel(p, QRectF(0, 0, 200, 160), kind_of(name))

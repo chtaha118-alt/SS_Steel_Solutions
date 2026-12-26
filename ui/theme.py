@@ -1,250 +1,1070 @@
-
-PORTAL_STYLESHEET = """
-/* MAIN WINDOW */
-QMainWindow, QDialog {
-    background: #101214;
+COLORS = {
+    "background": "#0E141A",
+    "surface": "#151E26",
+    "elevated": "#1D2832",
+    "border": "#2B3945",
+    "text": "#EDF2F5",
+    "secondary_text": "#98A7B3",
+    "orange": "#F28C28",
+    "orange_hover": "#FFA94F",
+    "steel_blue": "#6E9FBF",
+    "success": "#37B37E",
+    "warning": "#E5B34C",
+    "danger": "#DB6464",
 }
 
-QWidget {
-    color: #E8EDF2;
+SPACING = {
+    "xs": 4,
+    "sm": 8,
+    "md": 16,
+    "lg": 24,
+    "xl": 32,
+}
+
+SHELL_SIDEBAR_WIDTH = 240
+
+RADIUS = {
+    "small": 6,
+    "medium": 10,
+    "large": 14,
+}
+
+BUTTON_VARIANTS = frozenset({"primary", "secondary", "tertiary", "danger"})
+
+
+def set_button_variant(button, variant):
+    if variant not in BUTTON_VARIANTS:
+        raise ValueError(f"Unknown button variant: {variant}")
+    button.setProperty("buttonVariant", variant)
+    button.style().unpolish(button)
+    button.style().polish(button)
+    button.update()
+    return button
+
+
+PORTAL_STYLESHEET = f"""
+QMainWindow, QDialog {{
+    background: {COLORS["background"]};
+}}
+
+QWidget {{
+    color: {COLORS["text"]};
+    font-family: "Segoe UI";
     font-size: 10pt;
-}
+}}
 
-QWidget#LoginWindow {
-    background: #101214;
-}
+QWidget#LoginWindow {{
+    background: {COLORS["background"]};
+}}
 
-/* LABELS */
-QLabel {
-    color: #E8EDF2;
+QLabel {{
+    color: {COLORS["text"]};
     background: transparent;
-}
+}}
 
-QLabel#brandTitle {
-    color: #F3F5F7;
-    font-size: 23px;
+QLabel#brandTitle {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 25pt;
     font-weight: 700;
     letter-spacing: 1px;
-}
+}}
 
-QLabel#sectionTitle {
-    color: #F3F5F7;
-    font-size: 20px;
+QLabel#brandEyebrow {{
+    color: {COLORS["steel_blue"]};
+    font-size: 8pt;
     font-weight: 700;
-}
+    letter-spacing: 1px;
+}}
 
-QLabel#mutedText {
-    color: #AEB8C2;
-}
+QLabel#brandTagline {{
+    color: {COLORS["orange_hover"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 17pt;
+    font-weight: 600;
+}}
 
-QLabel#statusText {
-    color: #FF7A1A;
+QLabel#brandDescription {{
+    color: {COLORS["secondary_text"]};
+    font-size: 10pt;
+}}
+
+QWidget#loginFormPanel {{
+    background: {COLORS["background"]};
+}}
+
+QLabel#loginHeading {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 23pt;
+    font-weight: 700;
+}}
+
+QLabel#fieldLabel {{
+    color: {COLORS["text"]};
+    font-size: 9pt;
+    font-weight: 600;
+}}
+
+QLabel#authDialogTitle {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 20pt;
+    font-weight: 700;
+}}
+
+QLabel#authStep {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 7px 4px;
+    font-size: 8pt;
+    font-weight: 600;
+}}
+
+QLabel#authStep[active="true"] {{
+    color: {COLORS["text"]};
+    background: #253744;
+    border-color: {COLORS["orange"]};
+}}
+
+QLabel#authStep[complete="true"] {{
+    color: {COLORS["success"]};
+    border-color: #315243;
+}}
+
+QLabel#authStatus {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["elevated"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 10px 12px;
+}}
+
+QLabel#authStatus[errorState="true"] {{
+    color: {COLORS["danger"]};
+    border: 1px solid #5C3638;
+}}
+
+QLabel#authStatus[successState="true"] {{
+    color: {COLORS["success"]};
+    border: 1px solid #315243;
+}}
+
+QLabel#authConfirmation {{
+    color: {COLORS["success"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid #315243;
+    border-radius: {RADIUS["medium"]}px;
+    padding: 18px;
+    font-size: 11pt;
+    font-weight: 600;
+}}
+
+QFrame#loginDivider, QFrame#welcomeDivider {{
+    border: 0;
+    border-top: 1px solid {COLORS["border"]};
+    max-height: 1px;
+}}
+
+QFrame#welcomePanel {{
+    background: rgba(14, 20, 26, 232);
+    border: 1px solid #405260;
+    border-radius: {RADIUS["large"]}px;
+}}
+
+QLabel#welcomeBrand {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 23pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#welcomeTagline {{
+    color: {COLORS["orange"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 11pt;
+    font-weight: 600;
+}}
+
+QLabel#welcomeHeading {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 19pt;
+    font-weight: 700;
+}}
+
+QLabel#welcomeDescription {{
+    color: {COLORS["secondary_text"]};
+    font-size: 10pt;
+}}
+
+QLabel#welcomeRole {{
+    color: {COLORS["steel_blue"]};
     font-size: 9pt;
     font-weight: 700;
     letter-spacing: 1px;
-}
+}}
 
-/* HEADER AND CARDS */
-QFrame#topBar, QFrame#loginCard {
-    background: #1C2023;
-    border: 1px solid #454B50;
-    border-radius: 12px;
-}
+QPushButton#loginSubmitButton {{
+    font-size: 11pt;
+    font-weight: 700;
+}}
 
-QFrame#accentLine {
-    background: #FF7A1A;
+QPushButton#loginSignupButton {{
+    padding-left: 14px;
+    padding-right: 14px;
+}}
+
+QPushButton#welcomeContinueButton {{
+    font-size: 10pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#sectionTitle {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 17pt;
+    font-weight: 700;
+}}
+
+QLabel#mutedText, QLabel#helperText {{
+    color: {COLORS["secondary_text"]};
+}}
+
+QLabel#helperText {{
+    font-size: 9pt;
+}}
+
+QLabel#statusText {{
+    color: {COLORS["steel_blue"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 9pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#loginError, QLabel#dangerText {{
+    color: {COLORS["danger"]};
+}}
+
+QLabel#moneyText {{
+    color: {COLORS["orange"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-weight: 700;
+}}
+
+QLabel#navigationHeading {{
+    color: {COLORS["steel_blue"]};
+    padding: 8px;
+    font-size: 9pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#dashboardCardLabel, QLabel#dashboardCardAction {{
+    color: {COLORS["secondary_text"]};
+}}
+
+QLabel#dashboardCardLabel {{
+    font-size: 9pt;
+    font-weight: 600;
+}}
+
+QLabel#dashboardCardUnit {{
+    color: {COLORS["steel_blue"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#dashboardCardAction {{
+    color: {COLORS["steel_blue"]};
+    font-size: 8pt;
+    font-weight: 600;
+}}
+
+QLabel#dashboardWelcome {{
+    color: {COLORS["steel_blue"]};
+    font-size: 11pt;
+    font-weight: 600;
+}}
+
+QLabel#customerDashboardWelcome {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 21pt;
+    font-weight: 700;
+}}
+
+QLabel#dashboardPanelTitle {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 13pt;
+    font-weight: 700;
+}}
+
+QLabel#dashboardPanelSubtitle, QLabel#dashboardStatus {{
+    color: {COLORS["secondary_text"]};
+    font-size: 9pt;
+}}
+
+QLabel#dashboardCardValue {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 17pt;
+    font-weight: 700;
+}}
+
+QLabel#dashboardTotalValue {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 12pt;
+    font-weight: 700;
+}}
+
+QLabel#dashboardSummary {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border-left: 3px solid {COLORS["orange"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 12px;
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 13pt;
+    font-weight: 700;
+}}
+
+QLabel#dashboardStatus {{
+    color: {COLORS["secondary_text"]};
+    font-size: 9pt;
+}}
+
+QLabel#dashboardStatus[errorState="true"] {{
+    color: {COLORS["danger"]};
+}}
+
+QFrame#customerPanel, QFrame#customerMetricCard,
+QFrame#customerStatusTile, QFrame#cartSummaryPanel {{
+    background: {COLORS["surface"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["medium"]}px;
+}}
+
+QFrame#customerMetricCard {{
+    border-left: 3px solid {COLORS["steel_blue"]};
+}}
+
+QFrame#customerMetricCard[metricTone="warning"] {{
+    border-left-color: {COLORS["warning"]};
+}}
+
+QFrame#customerMetricCard[metricTone="orange"] {{
+    border-left-color: {COLORS["orange"]};
+}}
+
+QFrame#customerMetricCard[metricTone="steel"] {{
+    border-left-color: {COLORS["steel_blue"]};
+}}
+
+QFrame#customerMetricCard:hover {{
+    background: {COLORS["elevated"]};
+    border-color: #405260;
+}}
+
+QLabel#customerMetricLabel, QLabel#customerStatusLabel {{
+    color: {COLORS["secondary_text"]};
+    font-size: 9pt;
+    font-weight: 600;
+}}
+
+QLabel#customerMetricValue {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 17pt;
+    font-weight: 700;
+}}
+
+QLabel#customerMetricValue[metricTone="warning"] {{
+    color: {COLORS["warning"]};
+}}
+
+QLabel#customerMetricValue[metricTone="orange"] {{
+    color: {COLORS["orange"]};
+}}
+
+QLabel#customerMetricValue[metricTone="steel"] {{
+    color: {COLORS["steel_blue"]};
+}}
+
+QFrame#customerStatusTile {{
+    border-left: 3px solid {COLORS["steel_blue"]};
+}}
+
+QFrame#customerStatusTile[statusTone="warning"] {{
+    border-left-color: {COLORS["warning"]};
+}}
+
+QFrame#customerStatusTile[statusTone="success"] {{
+    border-left-color: {COLORS["success"]};
+}}
+
+QFrame#customerStatusTile[statusTone="steel"] {{
+    border-left-color: {COLORS["steel_blue"]};
+}}
+
+QFrame#customerStatusTile[statusTone="danger"] {{
+    border-left-color: {COLORS["danger"]};
+}}
+
+QLabel#customerStatusCount {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 15pt;
+    font-weight: 700;
+}}
+
+QLabel#customerStatusEmpty {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["elevated"]};
+    border: 1px dashed {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 14px;
+}}
+
+QLabel#tableEmptyState {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["elevated"]};
+    border: 1px dashed {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 10px 12px;
+}}
+
+QLabel#interactionStatus {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 8px 10px;
+}}
+
+QLabel#interactionStatus[errorState="true"] {{
+    color: {COLORS["danger"]};
+    border-color: #5C3638;
+}}
+
+QLabel#interactionStatus[successState="true"] {{
+    color: {COLORS["success"]};
+    border-color: #315243;
+}}
+
+QWidget#orderProgress {{
+    background: transparent;
+}}
+
+QLabel#cartTotal {{
+    color: {COLORS["orange"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 15pt;
+    font-weight: 700;
+    padding: 8px 0;
+}}
+
+QTableWidget#cartItemsTable {{
+    border-radius: {RADIUS["small"]}px;
+}}
+
+QLabel#chartEmptyState {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["medium"]}px;
+    padding: 16px;
+}}
+
+QLabel#calculatorResult {{
+    color: {COLORS["steel_blue"]};
+    background: {COLORS["elevated"]};
+    border-radius: {RADIUS["medium"]}px;
+    padding: 16px;
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 15pt;
+    font-weight: 700;
+}}
+
+QLabel#calculatorResult[errorState="true"] {{
+    color: {COLORS["danger"]};
+}}
+
+QFrame#topBar, QFrame#loginCard, QWidget#sidebar,
+QFrame#dashboardChartPanel {{
+    background: {COLORS["surface"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["large"]}px;
+}}
+
+QLabel#brandMark {{
+    color: {COLORS["orange"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 15pt;
+    font-weight: 700;
+}}
+
+QLabel#shellBrandTitle {{
+    color: {COLORS["text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 12pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#shellBrandTagline {{
+    color: {COLORS["steel_blue"]};
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QLabel#headerContext {{
+    color: {COLORS["secondary_text"]};
+    font-family: "Bahnschrift", "Segoe UI";
+    font-size: 10pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QFrame#headerDivider {{
+    border-left: 1px solid {COLORS["border"]};
+}}
+
+QFrame#statusDot {{
+    background: {COLORS["success"]};
+    border: 0;
+    border-radius: 4px;
+}}
+
+QToolButton#userMenuButton {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 4px 12px 4px 6px;
+    font-weight: 600;
+}}
+
+QToolButton#userMenuButton:hover, QToolButton#userMenuButton::menu-button:hover {{
+    background: #263541;
+    border-color: {COLORS["steel_blue"]};
+}}
+
+QToolButton#userMenuButton:pressed {{
+    background: {COLORS["surface"]};
+}}
+
+QToolButton#userMenuButton:focus {{
+    border-color: {COLORS["orange"]};
+}}
+
+QFrame#dashboardCard, QFrame#dashboardMetric {{
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    border-left: 3px solid {COLORS["steel_blue"]};
+    border-radius: {RADIUS["medium"]}px;
+}}
+
+QFrame#dashboardCard:hover {{
+    background: #202E38;
+    border-color: #405664;
+    border-left-color: {COLORS["orange"]};
+}}
+
+QFrame#dashboardCard[pressed="true"] {{
+    background: {COLORS["surface"]};
+    border-color: {COLORS["orange"]};
+}}
+
+QFrame#dashboardCard[metricType="sales"] {{
+    border-left-color: {COLORS["orange"]};
+}}
+
+QFrame#dashboardMetric[metricType="received"] {{
+    border-left-color: {COLORS["success"]};
+}}
+
+QFrame#dashboardMetric[metricType="difference"] {{
+    border-left-color: {COLORS["warning"]};
+}}
+
+QFrame#sidebarDivider {{
+    border-left: 1px solid {COLORS["border"]};
+}}
+
+QFrame#sidebar {{
+    border-radius: {RADIUS["medium"]}px;
+}}
+
+QFrame#accentLine {{
+    background: {COLORS["orange"]};
     border: 0;
     max-height: 2px;
-}
+}}
 
-/* BUTTONS */
-QPushButton {
-    color: #E8EDF2;
-    background: #25292D;
-    border: 1px solid #454B50;
-    border-radius: 7px;
-    padding: 8px 14px;
+QPushButton {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 8px 16px;
+    min-height: 24px;
+    font-family: "Segoe UI";
     font-weight: 600;
-}
+}}
 
-QPushButton:hover {
-    color: #FFFFFF;
-    background: #34393E;
-    border-color: #FF7A1A;
-}
+QPushButton:hover {{
+    background: #263541;
+    border-color: {COLORS["steel_blue"]};
+}}
 
-QPushButton:pressed {
-    background: #191C1F;
-}
+QPushButton:pressed {{
+    background: {COLORS["surface"]};
+}}
 
-QPushButton:checked {
-    color: #101214;
-    background: #FF7A1A;
-    border-color: #FF9A4D;
-}
+QPushButton:focus {{
+    border-color: {COLORS["steel_blue"]};
+}}
 
-QPushButton:disabled {
-    color: #707A83;
-    background: #1C2023;
-    border-color: #343A3F;
-}
+QPushButton:checked {{
+    color: {COLORS["text"]};
+    background: #253744;
+    border-color: {COLORS["steel_blue"]};
+}}
 
-/* INPUT FIELDS */
+QPushButton:disabled {{
+    color: #788793;
+    background: {COLORS["surface"]};
+    border-color: #26343E;
+}}
+
+QPushButton[buttonVariant="primary"] {{
+    color: {COLORS["background"]};
+    background: {COLORS["orange"]};
+    border-color: {COLORS["orange"]};
+}}
+
+QPushButton[buttonVariant="primary"]:hover {{
+    background: {COLORS["orange_hover"]};
+    border-color: {COLORS["orange_hover"]};
+}}
+
+QPushButton[buttonVariant="primary"]:pressed {{
+    background: #D97617;
+}}
+
+QPushButton[buttonVariant="secondary"] {{
+    background: {COLORS["elevated"]};
+    border-color: {COLORS["border"]};
+}}
+
+QPushButton[buttonVariant="secondary"]:pressed {{
+    background: {COLORS["surface"]};
+    border-color: {COLORS["steel_blue"]};
+}}
+
+QPushButton[buttonVariant="tertiary"] {{
+    background: transparent;
+    border-color: transparent;
+}}
+
+QPushButton[buttonVariant="tertiary"]:hover {{
+    background: {COLORS["elevated"]};
+    border-color: {COLORS["border"]};
+}}
+
+QPushButton[buttonVariant="danger"] {{
+    color: #1B1111;
+    background: {COLORS["danger"]};
+    border-color: {COLORS["danger"]};
+}}
+
+QPushButton[buttonVariant="danger"]:hover {{
+    background: #E77D7D;
+    border-color: #E77D7D;
+}}
+
+QPushButton[buttonVariant="danger"]:pressed {{
+    background: #B94F50;
+    border-color: #B94F50;
+}}
+
+QPushButton[buttonVariant]:focus {{
+    border-color: {COLORS["steel_blue"]};
+}}
+
+QPushButton[buttonVariant="danger"]:disabled,
+QPushButton[buttonVariant="primary"]:disabled {{
+    color: #788793;
+    background: {COLORS["surface"]};
+    border-color: #26343E;
+}}
+
+QPushButton#navigationButton {{
+    color: {COLORS["secondary_text"]};
+    text-align: left;
+    padding: 8px 12px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: {RADIUS["small"]}px;
+    font-weight: 500;
+    icon-size: 18px;
+}}
+
+QPushButton#navigationButton:hover {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border-color: {COLORS["border"]};
+}}
+
+QPushButton#navigationButton:checked {{
+    color: {COLORS["text"]};
+    background: #253744;
+    border-color: {COLORS["steel_blue"]};
+    border-left: 3px solid {COLORS["orange"]};
+    font-weight: 700;
+}}
+
+QPushButton#dashboardPeriodButton {{
+    color: {COLORS["secondary_text"]};
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 6px 12px;
+    font-size: 9pt;
+    font-weight: 600;
+}}
+
+QPushButton#dashboardPeriodButton:hover {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border-color: {COLORS["border"]};
+}}
+
+QPushButton#dashboardPeriodButton:checked {{
+    color: {COLORS["text"]};
+    background: #25333D;
+    border-color: {COLORS["steel_blue"]};
+    border-bottom: 2px solid {COLORS["orange"]};
+}}
+
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox,
-QDateEdit, QPlainTextEdit, QTextEdit {
-    color: #E8EDF2;
-    background: #111416;
-    border: 1px solid #41484E;
-    border-radius: 6px;
-    padding: 7px 9px;
-    selection-color: #101214;
-    selection-background-color: #FF7A1A;
-}
+QDateEdit, QPlainTextEdit, QTextEdit {{
+    color: {COLORS["text"]};
+    background: {COLORS["background"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+    padding: 8px;
+    selection-color: {COLORS["text"]};
+    selection-background-color: #365268;
+}}
+
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover,
+QDateEdit:hover, QPlainTextEdit:hover, QTextEdit:hover {{
+    border-color: #465A69;
+}}
 
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
 QDoubleSpinBox:focus, QDateEdit:focus,
-QPlainTextEdit:focus, QTextEdit:focus {
-    border: 1px solid #FF7A1A;
-}
+QPlainTextEdit:focus, QTextEdit:focus {{
+    border: 2px solid {COLORS["steel_blue"]};
+    padding: 7px;
+}}
 
-/* DROPDOWN */
-QComboBox QAbstractItemView {
-    color: #E8EDF2;
-    background: #202428;
-    selection-color: #101214;
-    selection-background-color: #FF7A1A;
-    border: 1px solid #454B50;
-}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled,
+QDoubleSpinBox:disabled, QDateEdit:disabled,
+QPlainTextEdit:disabled, QTextEdit:disabled {{
+    color: #84929C;
+    background: {COLORS["surface"]};
+    border-color: #26343E;
+}}
 
-/* TABLES */
-QTableWidget, QTableView {
-    color: #E0E5EA;
-    background: #111416;
-    alternate-background-color: #1C2023;
-    gridline-color: #353B40;
-    border: 1px solid #454B50;
-    border-radius: 8px;
-    selection-color: #FFFFFF;
-    selection-background-color: #444B51;
-}
-
-QTableWidget::item, QTableView::item {
-    padding: 6px;
-}
-
-QHeaderView::section {
-    color: #FF9A4D;
-    background: #252A2E;
+QComboBox::drop-down, QDateEdit::drop-down {{
+    width: 24px;
     border: 0;
-    border-bottom: 2px solid #FF7A1A;
-    padding: 9px 7px;
+}}
+
+QComboBox QAbstractItemView {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    selection-color: {COLORS["text"]};
+    selection-background-color: #365268;
+    border: 1px solid {COLORS["border"]};
+    outline: 0;
+}}
+
+QTableWidget, QTableView {{
+    color: {COLORS["text"]};
+    background: {COLORS["background"]};
+    alternate-background-color: {COLORS["surface"]};
+    gridline-color: #26343E;
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["medium"]}px;
+    selection-color: {COLORS["text"]};
+    selection-background-color: #2B4659;
+    outline: 0;
+}}
+
+QTableWidget::item, QTableView::item {{
+    padding: 7px 10px;
+}}
+
+QTableWidget::item:hover, QTableView::item:hover {{
+    background: #22313C;
+}}
+
+QTableWidget::item:selected, QTableView::item:selected {{
+    color: {COLORS["text"]};
+    background: #345064;
+}}
+
+QTableWidget::item:selected:hover, QTableView::item:selected:hover {{
+    background: #3A586D;
+}}
+
+QTableWidget:focus, QTableView:focus {{
+    border-color: {COLORS["steel_blue"]};
+}}
+
+QHeaderView::section {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["elevated"]};
+    border: 0;
+    border-bottom: 2px solid {COLORS["steel_blue"]};
+    padding: 8px;
+    font-family: "Segoe UI";
     font-weight: 700;
-}
+}}
 
-/* GROUP BOX */
-QGroupBox {
-    color: #FF9A4D;
-    background: #1C2023;
-    border: 1px solid #41484E;
-    border-radius: 9px;
-    margin-top: 14px;
-    padding: 15px 10px 10px;
+QHeaderView::section:hover {{
+    color: {COLORS["text"]};
+    background: #25333D;
+}}
+
+QHeaderView::section:checked {{
+    color: {COLORS["text"]};
+    background: #25333D;
+    border-bottom-color: {COLORS["orange"]};
+}}
+
+QHeaderView::up-arrow, QHeaderView::down-arrow {{
+    width: 10px;
+    height: 10px;
+}}
+
+QTabBar#orderFilterBar::tab {{
+    padding: 8px 12px;
+    font-size: 9pt;
     font-weight: 600;
-}
+}}
 
-QGroupBox::title {
+QTableCornerButton::section {{
+    background: {COLORS["elevated"]};
+    border: 0;
+}}
+
+QListWidget#truckItemList {{
+    color: {COLORS["text"]};
+    background: {COLORS["background"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["small"]}px;
+}}
+
+QGroupBox {{
+    color: {COLORS["steel_blue"]};
+    background: {COLORS["surface"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["medium"]}px;
+    margin-top: 16px;
+    padding: 16px 8px 8px;
+    font-weight: 600;
+}}
+
+QGroupBox::title {{
     subcontrol-origin: margin;
     left: 12px;
     padding: 0 6px;
-    background: #1C2023;
-}
+    background: {COLORS["surface"]};
+}}
 
-/* TABS */
-QTabWidget::pane {
-    background: #101214;
-    border: 1px solid #41484E;
-    border-radius: 8px;
+QTabWidget::pane {{
+    background: {COLORS["background"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["medium"]}px;
     top: -1px;
-}
+}}
 
-QTabBar::tab {
-    color: #AEB8C2;
-    background: #1C2023;
-    border: 1px solid #41484E;
-    border-bottom: 0;
-    border-top-left-radius: 7px;
-    border-top-right-radius: 7px;
-    padding: 10px 16px;
+QTabBar::tab {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["surface"]};
+    border: 1px solid transparent;
+    border-bottom: 2px solid transparent;
+    padding: 8px 16px;
     margin-right: 4px;
-}
+}}
 
-QTabBar::tab:selected {
-    color: #FF9A4D;
-    background: #252A2E;
-    border-color: #FF7A1A;
-}
+QTabBar::tab:selected {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border-bottom-color: {COLORS["orange"]};
+}}
 
-QTabBar::tab:hover:!selected {
-    color: #FFFFFF;
-    background: #30363A;
-}
+QTabBar::tab:hover:!selected {{
+    color: {COLORS["text"]};
+    background: #1A2630;
+}}
 
-/* SCROLLBARS */
-QScrollBar:vertical {
-    background: #1C2023;
-    width: 12px;
-    margin: 0;
-    border: none;
-}
+QTreeWidget#adminNavigation {{
+    color: {COLORS["secondary_text"]};
+    background: {COLORS["surface"]};
+    border: 1px solid {COLORS["border"]};
+    border-radius: {RADIUS["medium"]}px;
+    outline: 0;
+}}
 
-QScrollBar::handle:vertical {
-    background: #596168;
-    border-radius: 5px;
+QTreeWidget#adminNavigation::item {{
+    padding: 8px;
+    border-radius: {RADIUS["small"]}px;
+}}
+
+QTreeWidget#adminNavigation::item:hover {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+}}
+
+QTreeWidget#adminNavigation::item:selected {{
+    color: {COLORS["text"]};
+    background: #253744;
+    border-left: 3px solid {COLORS["orange"]};
+}}
+
+QScrollBar:vertical {{
+    background: {COLORS["surface"]};
+    width: 10px;
+    margin: 2px;
+    border: 0;
+}}
+
+QScrollBar::handle:vertical {{
+    background: #405260;
+    border-radius: 4px;
     min-height: 32px;
-}
+}}
 
-QScrollBar::handle:vertical:hover {
-    background: #FF7A1A;
-}
+QScrollBar::handle:vertical:hover {{
+    background: {COLORS["steel_blue"]};
+}}
 
-QScrollBar:horizontal {
-    background: #1C2023;
-    height: 12px;
-    margin: 0;
-    border: none;
-}
+QScrollBar:horizontal {{
+    background: {COLORS["surface"]};
+    height: 10px;
+    margin: 2px;
+    border: 0;
+}}
 
-QScrollBar::handle:horizontal {
-    background: #596168;
-    border-radius: 5px;
+QScrollBar::handle:horizontal {{
+    background: #405260;
+    border-radius: 4px;
     min-width: 32px;
-}
+}}
 
-QScrollBar::handle:horizontal:hover {
-    background: #FF7A1A;
-}
+QScrollBar::handle:horizontal:hover {{
+    background: {COLORS["steel_blue"]};
+}}
 
 QScrollBar::add-line, QScrollBar::sub-line,
-QScrollBar::add-page, QScrollBar::sub-page {
+QScrollBar::add-page, QScrollBar::sub-page {{
     background: transparent;
     border: 0;
-}
+}}
 
-/* CHECKBOX */
-QCheckBox {
+QCheckBox {{
+    color: {COLORS["text"]};
     spacing: 8px;
-}
+}}
 
-QCheckBox::indicator {
+QCheckBox::indicator {{
     width: 16px;
     height: 16px;
-}
+    border: 1px solid #526573;
+    border-radius: 3px;
+    background: {COLORS["background"]};
+}}
 
-/* TOOLTIPS */
-QToolTip {
-    color: #F3F5F7;
-    background: #252A2E;
-    border: 1px solid #FF7A1A;
-    padding: 5px;
-}
+QCheckBox::indicator:hover {{
+    border-color: {COLORS["steel_blue"]};
+}}
+
+QCheckBox::indicator:checked {{
+    background: {COLORS["orange"]};
+    border-color: {COLORS["orange"]};
+}}
+
+QCheckBox::indicator:disabled {{
+    background: {COLORS["surface"]};
+    border-color: #34434E;
+}}
+
+QRadioButton {{
+    color: {COLORS["text"]};
+    spacing: 8px;
+}}
+
+QRadioButton::indicator {{
+    width: 16px;
+    height: 16px;
+}}
+
+QMenu {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["border"]};
+    padding: 4px;
+}}
+
+QMenu::item {{
+    padding: 8px 24px 8px 8px;
+    border-radius: 4px;
+}}
+
+QMenu::item:selected {{
+    color: {COLORS["text"]};
+    background: #2B4659;
+}}
+
+QToolTip {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border: 1px solid {COLORS["steel_blue"]};
+    padding: 8px;
+}}
+
+QCalendarWidget QWidget {{
+    color: {COLORS["text"]};
+    background: {COLORS["surface"]};
+}}
+
+QCalendarWidget QToolButton {{
+    color: {COLORS["text"]};
+    background: {COLORS["elevated"]};
+    border: 0;
+}}
+
+QCalendarWidget QAbstractItemView:enabled {{
+    color: {COLORS["text"]};
+    background: {COLORS["background"]};
+    selection-color: {COLORS["text"]};
+    selection-background-color: #365268;
+}}
 """
