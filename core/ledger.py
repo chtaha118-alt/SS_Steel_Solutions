@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from core.invoices import billable_invoice_rows
 from core.supabase_client import supabase
 
 def rows(table, cols):
@@ -7,7 +8,8 @@ def rows(table, cols):
 def ledger():
     """(customer, billed, paid, balance). Only confirmed payments count."""
     billed, paid, owner = {}, {}, {}
-    for i in rows("invoices", "id,customer_id,total"):
+    invoices = billable_invoice_rows(rows("invoices", "id,customer_id,total,order_id"), supabase)
+    for i in invoices:
         owner[i["id"]] = i["customer_id"]
         billed[i["customer_id"]] = billed.get(i["customer_id"], 0) + float(i["total"])
     for p in rows("payments", "invoice_id,amount,status"):
@@ -20,7 +22,8 @@ def ledger():
 def week_sales():
     days = [date.today() - timedelta(d) for d in range(6, -1, -1)]
     total = dict.fromkeys(days, 0.0)
-    for i in rows("invoices", "total,created_at"):
+    invoices = billable_invoice_rows(rows("invoices", "total,created_at,order_id"), supabase)
+    for i in invoices:
         from datetime import datetime
         d = datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")).astimezone().date()
         if d in total:

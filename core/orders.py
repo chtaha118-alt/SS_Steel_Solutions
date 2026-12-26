@@ -235,11 +235,15 @@ def _with_payment_summary(rows):
         summary = payment_summaries.setdefault(payment["invoice_id"], {
             "advance_paid": 0.0,
             "balance_paid": 0.0,
+            "advance_refunded": 0.0,
+            "balance_refunded": 0.0,
             "advance_pending": False,
             "balance_pending": False,
         })
         if payment["status"] == "confirmed":
             summary[f"{payment['payment_stage']}_paid"] += float(payment["amount"])
+        elif payment["status"] == "refunded":
+            summary[f"{payment['payment_stage']}_refunded"] += float(payment["amount"])
         elif payment["status"] == "pending":
             summary[f"{payment['payment_stage']}_pending"] = True
     result = []
@@ -252,6 +256,8 @@ def _with_payment_summary(rows):
                 **payment_summaries.get(invoice["id"], {
                     "advance_paid": 0.0,
                     "balance_paid": 0.0,
+                    "advance_refunded": 0.0,
+                    "balance_refunded": 0.0,
                     "advance_pending": False,
                     "balance_pending": False,
                 }),

@@ -22,7 +22,7 @@ def _table(headers):
 
 
 class InvoicesTab(QWidget):
-    status_order = ("Advance-paid", "Fully paid", "Unpaid")
+    status_order = ("Advance-paid", "Fully paid", "Unpaid", "Refunded", "Cancelled")
 
     def __init__(self, user):
         super().__init__()
@@ -56,11 +56,11 @@ class InvoicesTab(QWidget):
 
         self.list_table = _table(
             ["Status", "Invoice #", "Customer", "Total (PKR)", "Paid (PKR)",
-             "Remaining (PKR)", "Date"]
+             "Remaining (PKR)", "Refunded (PKR)", "Date"]
         )
         self.list_table.setMinimumHeight(360)
         header = self.list_table.horizontalHeader()
-        for column, width in enumerate((90, 95, 190, 145, 145, 165, 175)):
+        for column, width in enumerate((90, 95, 190, 145, 145, 145, 145, 175)):
             header.setSectionResizeMode(column, QHeaderView.Interactive)
             self.list_table.setColumnWidth(column, width)
         header.setSectionResizeMode(2, QHeaderView.Stretch)
@@ -94,7 +94,7 @@ class InvoicesTab(QWidget):
             Qt.GlobalColor.red
             if self.current_status == "Unpaid" else
             Qt.GlobalColor.darkGreen
-            if self.current_status == "Fully paid" else
+            if self.current_status in ("Fully paid", "Refunded") else
             Qt.GlobalColor.darkYellow
         )
         for row_index, inv in enumerate(rows):
@@ -105,6 +105,7 @@ class InvoicesTab(QWidget):
                 f"{float(inv['total']):,.2f}",
                 f"{float(inv['paid']):,.2f}",
                 f"{float(inv['remaining']):,.2f}",
+                f"{float(inv.get('refunded') or 0):,.2f}",
                 str(inv.get("created_at") or "")[:16],
             ]
             for column, value in enumerate(values):
@@ -134,6 +135,12 @@ class InvoicesTab(QWidget):
             QMessageBox.information(self, "Invoices", "Select an invoice first.")
             return
         invoice = rows[selected[0].row()]
+        if invoice["status"] in ("Cancelled", "Refunded"):
+            QMessageBox.information(
+                self, "Record payment",
+                "Cancelled orders cannot receive further payments.",
+            )
+            return
         if invoice.get("order_id"):
             QMessageBox.information(
                 self, "Record payment",

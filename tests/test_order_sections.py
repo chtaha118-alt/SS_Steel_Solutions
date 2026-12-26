@@ -113,6 +113,12 @@ def test_customer_can_cancel_active_order(monkeypatch, status):
     assert app
 
 
+def test_closed_order_payment_summary_shows_refund_amount():
+    invoice = {"advance_refunded": 125, "balance_refunded": 0}
+
+    assert OrdersTab.payment_progress(invoice, "cancelled") == "Refunded PKR 125.00"
+
+
 @pytest.mark.parametrize("admin", [True, False])
 def test_refresh_keeps_the_same_order_selected(monkeypatch, admin):
     app = QApplication.instance() or QApplication([])

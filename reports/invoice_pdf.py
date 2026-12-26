@@ -8,13 +8,19 @@ from core.supabase_client import supabase
 from xml.sax.saxutils import escape
 
 
-def payment_totals(total, advance_due, payments):
+def payment_totals(total, advance_due, payments, order_status=None):
     paid = round(
         sum(float(payment["amount"]) for payment in payments
             if payment["status"] == "confirmed"),
         2,
     )
-    remaining = round(max(float(total) - paid, 0), 2)
+    refunded = round(
+        sum(float(payment["amount"]) for payment in payments
+            if payment["status"] == "refunded"),
+        2,
+    )
+    closed = order_status in ("cancelled", "rejected")
+    remaining = 0 if closed else round(max(float(total) - paid, 0), 2)
     advance_paid = round(
         sum(float(payment["amount"]) for payment in payments
             if payment["status"] == "confirmed"
@@ -27,7 +33,9 @@ def payment_totals(total, advance_due, payments):
             and payment["payment_stage"] == "balance"),
         2,
     )
-    if remaining < 0.01:
+    if closed:
+        status = "REFUNDED" if refunded > 0 else "CANCELLED"
+    elif remaining < 0.01:
         status = "PAID IN FULL"
     elif paid < 0.01:
         status = "UNPAID"
@@ -37,7 +45,7 @@ def payment_totals(total, advance_due, payments):
         status = "ADVANCE-PAID"
     else:
         status = "PARTIALLY PAID"
-    return paid, remaining, status
+    return paid, remaining, status, refunded
 
 
 def _text(value, fallback="-"):
@@ -102,11 +110,19 @@ def build_invoice_pdf(invoice, path):
     story.append(table)
     payments = (supabase.table("payments").select("amount,status,payment_stage")
                 .eq("invoice_id", invoice["id"]).execute().data or [])
-    paid, remaining, state = payment_totals(
-        total, invoice.get("advance_due"), payments
+    order_status = None
+    if invoice.get("order_id") is not None:
+        order_rows = (
+            supabase.table("orders").select("status")
+            .eq("id", invoice["order_id"]).limit(1).execute().data or []
+        )
+        order_status = order_rows[0]["status"] if order_rows else None
+    paid, remaining, state, refunded = payment_totals(
+        total, invoice.get("advance_due"), payments, order_status
     )
     story += [Spacer(1, 10), Paragraph(
         f"<b>Paid:</b> PKR {paid:,.2f}<br/>"
+        f"<b>Refunded:</b> PKR {refunded:,.2f}<br/>"
         f"<b>Remaining:</b> PKR {remaining:,.2f}<br/>"
         f"<b>Status:</b> {state}", styles["Normal"])]
     story += [Spacer(1, 18), Paragraph(

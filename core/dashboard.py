@@ -1,8 +1,7 @@
 from datetime import datetime, timedelta
 
+from core.invoices import billable_invoice_rows
 from core.supabase_client import supabase
-
-_BILLABLE_ORDER_STATUSES = {"approved", "prepared", "delivered", "completed"}
 
 
 def _local_date(value):
@@ -15,28 +14,7 @@ def _local_date(value):
 
 
 def _billable_invoice_rows(invoices):
-    """Keep manual invoices and invoices for orders approved by an admin."""
-    order_ids = {
-        invoice["order_id"] for invoice in invoices
-        if invoice.get("order_id") is not None
-    }
-    if not order_ids:
-        return [invoice for invoice in invoices if invoice.get("order_id") is None]
-
-    orders = (
-        supabase.table("orders")
-        .select("id,status")
-        .in_("id", sorted(order_ids))
-        .execute()
-        .data
-        or []
-    )
-    statuses = {order["id"]: order["status"] for order in orders}
-    return [
-        invoice for invoice in invoices
-        if invoice.get("order_id") is None
-        or statuses.get(invoice["order_id"]) in _BILLABLE_ORDER_STATUSES
-    ]
+    return billable_invoice_rows(invoices, supabase)
 
 
 def get_admin_dashboard_metrics():
@@ -96,7 +74,7 @@ def get_sales_vs_received(days=7):
     start = datetime.combine(dates[0], datetime.min.time()).astimezone()
     invoices = (
         supabase.table("invoices")
-        .select("total,created_at,order_id")
+        .select("id,total,created_at,order_id")
         .gte("created_at", start.isoformat())
         .execute()
         .data
@@ -110,14 +88,20 @@ def get_sales_vs_received(days=7):
 
     payments = (
         supabase.table("payments")
-        .select("amount,reviewed_at")
+        .select("amount,reviewed_at,invoice_id")
         .eq("status", "confirmed")
         .gte("reviewed_at", start.isoformat())
         .execute()
         .data
         or []
     )
+    billed_invoice_ids = {
+        invoice["id"]
+        for invoice in invoices
+    }
     for payment in payments:
+        if payment["invoice_id"] not in billed_invoice_ids:
+            continue
         day = _local_date(payment.get("reviewed_at"))
         if day in received:
             received[day] += float(payment.get("amount") or 0)

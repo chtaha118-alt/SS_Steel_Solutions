@@ -8,7 +8,13 @@ fake.supabase = MagicMock()
 fake.supabase.table.return_value.select.return_value.eq.return_value.execute.return_value.data = []
 sys.modules.setdefault("core.supabase_client", fake)
 
-from reports.invoice_pdf import build_invoice_pdf  # noqa: E402
+from reports.invoice_pdf import build_invoice_pdf, payment_totals  # noqa: E402
+
+
+def test_cancelled_invoice_has_zero_balance_and_shows_refund():
+    assert payment_totals(100, 50, [
+        {"amount": 50, "status": "refunded", "payment_stage": "advance"},
+    ], "cancelled") == (0, 0, "REFUNDED", 50)
 
 
 def test_invoice_pdf_accepts_markup_like_customer_text(tmp_path):

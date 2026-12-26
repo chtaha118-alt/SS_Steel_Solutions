@@ -2,7 +2,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, 
                                QPushButton, QMessageBox, QAbstractItemView,
                                QComboBox, QDoubleSpinBox, QLabel, QLineEdit, QFileDialog,
                                QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QFormLayout,
-                               QTabBar)
+                               QTabBar, QGridLayout)
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QTextDocument
 from PySide6.QtPrintSupport import QPrinter
@@ -129,21 +129,29 @@ class OrdersTab(QWidget):
             self.table.itemSelectionChanged.connect(self.customer_order_selection_changed)
             self.update_payment_method_ui()
 
-        action_bar = QHBoxLayout()
-        action_bar.addStretch()
+        action_bar = QGridLayout()
+        action_bar.setHorizontalSpacing(10)
+        action_bar.setVerticalSpacing(8)
+        action_index = 0
+
+        def add_action(button):
+            nonlocal action_index
+            action_bar.addWidget(button, action_index // 3, action_index % 3)
+            action_index += 1
+
         refresh = QPushButton("Refresh")
         refresh.clicked.connect(self.refresh)
-        action_bar.addWidget(refresh)
+        add_action(refresh)
         if admin:
             self.view_customer_profile_button = QPushButton("View customer profile")
             self.view_customer_profile_button.setEnabled(False)
             self.view_customer_profile_button.clicked.connect(
                 self.view_selected_customer_profile
             )
-            action_bar.addWidget(self.view_customer_profile_button)
+            add_action(self.view_customer_profile_button)
             open_payments = QPushButton("Open payments")
             open_payments.clicked.connect(self.payments_requested.emit)
-            action_bar.addWidget(open_payments)
+            add_action(open_payments)
             self.status_buttons = []
             for label, action, status in [
                 ("Approve", self.approve_selected, "pending"),
@@ -153,22 +161,24 @@ class OrdersTab(QWidget):
             ]:
                 button = QPushButton(label)
                 button.clicked.connect(action)
-                action_bar.addWidget(button)
+                add_action(button)
                 self.status_buttons.append((button, status))
             cancel = QPushButton("Cancel order")
             cancel.clicked.connect(self.cancel_selected)
-            action_bar.addWidget(cancel)
+            add_action(cancel)
             self.cancel_button = cancel
             self.delete_button = None
             if can_delete:
                 self.delete_button = QPushButton("Delete order")
                 self.delete_button.clicked.connect(self.delete_selected_order)
-                action_bar.addWidget(self.delete_button)
+                add_action(self.delete_button)
             self.table.itemSelectionChanged.connect(self.update_admin_buttons)
         else:
             cancel = QPushButton("Cancel order")
             cancel.clicked.connect(self.cancel_selected)
-            action_bar.addWidget(cancel)
+            add_action(cancel)
+        for column in range(3):
+            action_bar.setColumnStretch(column, 1)
         if admin:
             self.filter_bar = QTabBar()
             self.filter_bar.setExpanding(False)
@@ -252,7 +262,10 @@ class OrdersTab(QWidget):
             price = float(order.get("unit_price") or 0)
             total = float(order.get("order_total", quantity * price))
             invoice = order.get("invoice")
-            payment_text = self.payment_progress(invoice) if invoice else "Not invoiced"
+            payment_text = (
+                self.payment_progress(invoice, order.get("status"))
+                if invoice else "Not invoiced"
+            )
             line_items = order.get("items") or []
             product_display = (
                 "\n".join(
@@ -319,9 +332,14 @@ class OrdersTab(QWidget):
         self.orders_changed.emit()
 
     @staticmethod
-    def payment_progress(invoice):
+    def payment_progress(invoice, order_status=None):
         if not invoice:
             return "Not invoiced"
+        if order_status in ("cancelled", "rejected"):
+            refunded = float(invoice.get("advance_refunded") or 0) + float(
+                invoice.get("balance_refunded") or 0
+            )
+            return f"Refunded PKR {refunded:,.2f}" if refunded else "Cancelled"
         total = float(invoice["total"])
         advance_due = float(invoice["advance_due"])
         advance_paid = invoice["advance_paid"]
@@ -388,10 +406,15 @@ class OrdersTab(QWidget):
                 "Only pending, approved, or prepared orders can be cancelled.",
             )
             return
+        invoice = order.get("invoice") or {}
+        refund_amount = float(invoice.get("advance_paid") or 0) + float(
+            invoice.get("balance_paid") or 0
+        )
         try:
             if QMessageBox.question(
                 self, "Cancel order",
-                f"Cancel order #{order['id']} and return any reserved stock?",
+                f"Cancel order #{order['id']}, return any reserved stock, and mark "
+                f"PKR {refund_amount:,.2f} as refunded?",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
             ) != QMessageBox.Yes:
                 return
@@ -399,7 +422,7 @@ class OrdersTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Could not cancel order", str(e))
             return
-        self.refresh()
+        self.follow_order(order["id"])
 
     def approve_selected(self):
         order = self.selected_order()
@@ -421,8 +444,13 @@ class OrdersTab(QWidget):
         order = self.selected_order()
         if not order:
             return
+        invoice = order.get("invoice") or {}
+        refund_amount = float(invoice.get("advance_paid") or 0) + float(
+            invoice.get("balance_paid") or 0
+        )
         if QMessageBox.question(
-            self, "Reject order", f"Are you sure you want to reject order #{order['id']}?",
+            self, "Reject order",
+            f"Reject order #{order['id']} and mark PKR {refund_amount:,.2f} as refunded?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         ) != QMessageBox.Yes:
             return
@@ -550,7 +578,11 @@ class OrdersTab(QWidget):
             self.receipt_button.setVisible(False)
             self.transaction_reference.setVisible(False)
         if not order or not order.get("invoice"):
-            if order and order["status"] == "approved":
+            if order and order["status"] in ("cancelled", "rejected"):
+                self.payment_status.setText(
+                    f"Order {order['status']}. No remaining balance is due."
+                )
+            elif order and order["status"] == "approved":
                 self.payment_status.setText(
                     "This approved order has no invoice. Apply the order-payments migration, "
                     "then refresh orders."
@@ -571,7 +603,15 @@ class OrdersTab(QWidget):
                 if order["status"] == "approved" else
                 f"Invoice #{invoice['id']} — {order['status']}."
             )
-            if order["status"] == "prepared":
+            if order["status"] in ("cancelled", "rejected"):
+                refunded = float(invoice.get("advance_refunded") or 0) + float(
+                    invoice.get("balance_refunded") or 0
+                )
+                status_text = (
+                    f"Order {order['status']}. Refund recorded: "
+                    f"PKR {refunded:,.2f}. Remaining balance: PKR 0.00."
+                )
+            elif order["status"] == "prepared":
                 status_text = (
                     f"Your order is prepared. Pay the remaining balance "
                     f"(PKR {float(invoice['total']) - float(invoice['advance_due']):,.2f}); "
@@ -707,11 +747,17 @@ class OrdersTab(QWidget):
             return
         total = float(invoice["total"])
         paid = invoice["advance_paid"] + invoice["balance_paid"]
-        left = max(total - paid, 0)
+        refunded = float(invoice.get("advance_refunded") or 0) + float(
+            invoice.get("balance_refunded") or 0
+        )
+        closed = order.get("status") in ("cancelled", "rejected")
+        left = 0 if closed else max(total - paid, 0)
         advance_due = float(invoice.get("advance_due") or 0)
         advance_paid = float(invoice["advance_paid"])
         balance_paid = float(invoice["balance_paid"])
-        if left < 0.01:
+        if closed:
+            state = "REFUNDED" if refunded > 0 else "CANCELLED"
+        elif left < 0.01:
             state = "PAID IN FULL"
         elif paid < 0.01:
             state = "UNPAID"
@@ -748,6 +794,7 @@ class OrdersTab(QWidget):
             "<table width='100%' cellspacing='0' cellpadding='6' border='1'>"
             f"<tr><td>Invoice total</td><td>PKR {total:,.2f}</td></tr>"
             f"<tr><td>Paid (confirmed)</td><td>PKR {paid:,.2f}</td></tr>"
+            f"<tr><td>Refunded</td><td>PKR {refunded:,.2f}</td></tr>"
             f"<tr><td>Remaining</td><td>PKR {left:,.2f}</td></tr>"
             f"<tr><td>Status</td><td><b>{state}</b></td></tr>"
             "</table><p>Thank you for choosing Steel Solutions. We appreciate your business.</p>"

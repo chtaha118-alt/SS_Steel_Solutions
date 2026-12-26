@@ -52,11 +52,11 @@ def test_dashboard_bills_only_approved_orders_and_subtracts_confirmed_advance(
     timestamp = now.isoformat()
     monkeypatch.setattr(dashboard, "supabase", DashboardClient({
         "invoices": [
-            {"order_id": 10, "total": 100, "created_at": timestamp},
-            {"order_id": 11, "total": 200, "created_at": timestamp},
-            {"order_id": 12, "total": 300, "created_at": timestamp},
-            {"order_id": 13, "total": 400, "created_at": timestamp},
-            {"order_id": None, "total": 50, "created_at": timestamp},
+            {"id": 100, "order_id": 10, "total": 100, "created_at": timestamp},
+            {"id": 110, "order_id": 11, "total": 200, "created_at": timestamp},
+            {"id": 120, "order_id": 12, "total": 300, "created_at": timestamp},
+            {"id": 130, "order_id": 13, "total": 400, "created_at": timestamp},
+            {"id": 140, "order_id": None, "total": 50, "created_at": timestamp},
         ],
         "orders": [
             {"id": 10, "status": "approved"},
@@ -65,8 +65,12 @@ def test_dashboard_bills_only_approved_orders_and_subtracts_confirmed_advance(
             {"id": 13, "status": "cancelled"},
         ],
         "payments": [
-            {"amount": 20, "status": "confirmed", "reviewed_at": timestamp},
-            {"amount": 30, "status": "pending", "reviewed_at": timestamp},
+            {"amount": 20, "status": "confirmed", "reviewed_at": timestamp,
+             "invoice_id": 100},
+            {"amount": 40, "status": "confirmed", "reviewed_at": timestamp,
+             "invoice_id": 130},
+            {"amount": 30, "status": "pending", "reviewed_at": timestamp,
+             "invoice_id": 100},
         ],
         "products": [],
     }))
