@@ -13,7 +13,7 @@ fake = types.ModuleType("core.supabase_client")
 fake.supabase = MagicMock()
 sys.modules.setdefault("core.supabase_client", fake)
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from core import orders  # noqa: E402
 from ui.portal import Cart  # noqa: E402
@@ -68,6 +68,48 @@ def test_approved_order_moves_to_approved_section(monkeypatch):
     assert tab.filter_bar.tabText(0) == "Pending (0)"
     assert tab.filter_bar.tabText(1) == "Approved (2)"
     assert changes == [1]
+    assert app
+
+
+def test_admin_can_reject_or_cancel_approved_and_prepared_orders(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    rows = make_rows()
+    monkeypatch.setattr(orders, "list_admin_orders", lambda: [dict(r) for r in rows])
+    tab = OrdersTab(admin=True, can_delete=True)
+    tab.set_filter("all")
+
+    tab.table.selectRow(1)
+    tab.update_admin_buttons()
+    buttons = {button.text(): button for button, _status in tab.status_buttons}
+    assert buttons["Reject"].isEnabled()
+    assert tab.cancel_button.isEnabled()
+
+    tab.table.selectRow(2)
+    tab.update_admin_buttons()
+    assert buttons["Reject"].isEnabled()
+    assert tab.cancel_button.isEnabled()
+    assert app
+
+
+@pytest.mark.parametrize("status", ["approved", "prepared"])
+def test_customer_can_cancel_active_order(monkeypatch, status):
+    app = QApplication.instance() or QApplication([])
+    rows = [{
+        "id": 42, "status": status, "customer_id": 1, "quantity_kg": 1,
+        "unit_price": 10, "invoice": None,
+    }]
+    monkeypatch.setattr(orders, "list_customer_orders", lambda user_id: [dict(r) for r in rows])
+    cancelled = []
+    monkeypatch.setattr(orders, "cancel_order",
+                        lambda order_id: cancelled.append(order_id))
+    monkeypatch.setattr("ui.orders_tab.QMessageBox.question",
+                        lambda *args: QMessageBox.Yes)
+
+    tab = OrdersTab(user_id="u", admin=False)
+    tab.table.selectRow(0)
+    tab.cancel_selected()
+
+    assert cancelled == [42]
     assert app
 
 

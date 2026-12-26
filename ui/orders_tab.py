@@ -155,6 +155,10 @@ class OrdersTab(QWidget):
                 button.clicked.connect(action)
                 action_bar.addWidget(button)
                 self.status_buttons.append((button, status))
+            cancel = QPushButton("Cancel order")
+            cancel.clicked.connect(self.cancel_selected)
+            action_bar.addWidget(cancel)
+            self.cancel_button = cancel
             self.delete_button = None
             if can_delete:
                 self.delete_button = QPushButton("Delete order")
@@ -162,7 +166,7 @@ class OrdersTab(QWidget):
                 action_bar.addWidget(self.delete_button)
             self.table.itemSelectionChanged.connect(self.update_admin_buttons)
         else:
-            cancel = QPushButton("Cancel pending order")
+            cancel = QPushButton("Cancel order")
             cancel.clicked.connect(self.cancel_selected)
             action_bar.addWidget(cancel)
         if admin:
@@ -290,7 +294,12 @@ class OrdersTab(QWidget):
         order = self.selected_order(silent=True)
         status = order["status"] if order else None
         for button, required in self.status_buttons:
-            button.setEnabled(status == required)
+            if button.text() == "Reject":
+                button.setEnabled(status in ("pending", "approved", "prepared"))
+            else:
+                button.setEnabled(status == required)
+        if hasattr(self, "cancel_button"):
+            self.cancel_button.setEnabled(status in ("pending", "approved", "prepared"))
         if self.delete_button:
             self.delete_button.setEnabled(
                 bool(order) and status not in ("delivered", "completed")
@@ -373,10 +382,19 @@ class OrdersTab(QWidget):
         order = self.selected_order()
         if not order:
             return
-        if order["status"] != "pending":
-            QMessageBox.information(self, "Cancel order", "Only pending orders can be cancelled.")
+        if order["status"] not in ("pending", "approved", "prepared"):
+            QMessageBox.information(
+                self, "Cancel order",
+                "Only pending, approved, or prepared orders can be cancelled.",
+            )
             return
         try:
+            if QMessageBox.question(
+                self, "Cancel order",
+                f"Cancel order #{order['id']} and return any reserved stock?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            ) != QMessageBox.Yes:
+                return
             orders.cancel_order(order["id"])
         except Exception as e:
             QMessageBox.warning(self, "Could not cancel order", str(e))
