@@ -2,6 +2,8 @@ from datetime import datetime, timedelta
 
 from core.supabase_client import supabase
 
+_BILLABLE_ORDER_STATUSES = {"approved", "prepared", "delivered", "completed"}
+
 
 def _local_date(value):
     if not value:
@@ -12,6 +14,31 @@ def _local_date(value):
     return parsed.date()
 
 
+def _billable_invoice_rows(invoices):
+    """Keep manual invoices and invoices for orders approved by an admin."""
+    order_ids = {
+        invoice["order_id"] for invoice in invoices
+        if invoice.get("order_id") is not None
+    }
+    if not order_ids:
+        return [invoice for invoice in invoices if invoice.get("order_id") is None]
+
+    orders = (
+        supabase.table("orders")
+        .select("id,status")
+        .in_("id", sorted(order_ids))
+        .execute()
+        .data
+        or []
+    )
+    statuses = {order["id"]: order["status"] for order in orders}
+    return [
+        invoice for invoice in invoices
+        if invoice.get("order_id") is None
+        or statuses.get(invoice["order_id"]) in _BILLABLE_ORDER_STATUSES
+    ]
+
+
 def get_admin_dashboard_metrics():
     today = datetime.now().astimezone().date()
     today_start = datetime.combine(today, datetime.min.time()).astimezone()
@@ -19,13 +46,14 @@ def get_admin_dashboard_metrics():
 
     invoices = (
         supabase.table("invoices")
-        .select("total")
+        .select("total,order_id")
         .gte("created_at", today_start.isoformat())
         .lt("created_at", tomorrow_start.isoformat())
         .execute()
         .data
         or []
     )
+    invoices = _billable_invoice_rows(invoices)
     today_sales = sum(float(invoice.get("total") or 0) for invoice in invoices)
 
     pending_orders = (
@@ -68,12 +96,13 @@ def get_sales_vs_received(days=7):
     start = datetime.combine(dates[0], datetime.min.time()).astimezone()
     invoices = (
         supabase.table("invoices")
-        .select("total,created_at")
+        .select("total,created_at,order_id")
         .gte("created_at", start.isoformat())
         .execute()
         .data
         or []
     )
+    invoices = _billable_invoice_rows(invoices)
     for invoice in invoices:
         day = _local_date(invoice.get("created_at"))
         if day in billed:

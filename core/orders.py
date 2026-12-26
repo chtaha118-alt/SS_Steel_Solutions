@@ -1,4 +1,4 @@
-"""Customer orders and staff order review operations."""
+"""Customer orders and admin order review operations."""
 import math
 from core.supabase_client import supabase
 

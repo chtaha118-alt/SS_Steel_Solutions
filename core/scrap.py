@@ -1,4 +1,4 @@
-"""Scrap stock and scrap sales (staff only)."""
+"""Scrap stock and scrap sales (admin only)."""
 from core.supabase_client import supabase
 
 

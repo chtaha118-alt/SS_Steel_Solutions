@@ -45,9 +45,18 @@ def login(email, password, expected_role=None):
         supabase.auth.sign_out()
         raise AuthError("Your profile could not be created. Please try again.")
     p = rows[0]
+    if p.get("role") not in ("customer", "admin"):
+        try:
+            supabase.auth.sign_out()
+        except Exception as e:
+            raise AuthError(
+                "This account has an unsupported role, and signing out failed. "
+                "Please close the app and contact support."
+            ) from e
+        raise AuthError("This account has an unsupported role.")
     allowed_roles = {
         "customer": ("customer",),
-        "admin": ("admin", "staff"),
+        "admin": ("admin",),
     }
     if expected_role and p.get("role") not in allowed_roles[expected_role]:
         try:
@@ -64,7 +73,7 @@ def login(email, password, expected_role=None):
         "email_confirmed": bool(getattr(user, "email_confirmed_at", None)),
         "full_name": p.get("full_name") or user.email,
         "phone": getattr(user, "phone", None) or p.get("phone") or "",
-        "role": p["role"],  # admin / staff / customer
+        "role": p["role"],
     }
 
 

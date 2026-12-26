@@ -22,7 +22,7 @@ class AppController:
         self.login.show()
 
     def open_main(self, user):
-        if user["role"] not in ("admin", "staff", "customer"):
+        if user["role"] not in ("admin", "customer"):
             auth.logout()
             self.login.error.setText(
                 "This account has an unsupported role."
@@ -34,7 +34,7 @@ class AppController:
 
         role = user["role"].lower()
 
-        if role in ("admin", "staff"):
+        if role == "admin":
             display_role = "Admin"
         else:
             display_role = "Customer"
@@ -47,7 +47,7 @@ class AppController:
         )
 
     def open_portal(self, user):
-        if user["role"] in ("admin", "staff"):
+        if user["role"] == "admin":
             self.main = AdminWindow(user)
         else:
             self.main = CustomerWindow(user)

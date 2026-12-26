@@ -43,7 +43,7 @@ class PaymentsTab(QWidget):
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(12)
         instructions = QLabel(
-            "Confirm bank transfers after checking the receipt. Confirm cash only after staff "
+            "Confirm bank transfers after checking the receipt. Confirm cash only after an admin "
             "receive it. Confirmed advance payment is required before delivery."
         )
         instructions.setWordWrap(True)

@@ -591,12 +591,12 @@ class OrdersTab(QWidget):
                 self.payment_status.setText(
                     f"Your order is prepared. Pay the remaining balance "
                     f"(PKR {due:,.2f}); the admin will deliver it after payment confirmation. "
-                    "Bank transfers require a receipt; cash is confirmed by staff."
+                    "Bank transfers require a receipt; cash is confirmed by an admin."
                 )
             else:
                 self.payment_status.setText(
                     f"Invoice #{invoice['id']} — {stage.title()} due: PKR {due:,.2f}. "
-                    "Bank transfers require receipt; cash is confirmed by staff."
+                    "Bank transfers require receipt; cash is confirmed by an admin."
                 )
             self.payment_button.setEnabled(True)
         if self.payment_method.currentData() == "bank_transfer":
@@ -658,7 +658,7 @@ class OrdersTab(QWidget):
             return
         QMessageBox.information(
             self, "Payment submitted",
-            "Payment submitted for admin confirmation. Cash payments are confirmed after staff receive them.",
+            "Payment submitted for admin confirmation. Cash payments are confirmed after an admin receives them.",
         )
         self.selected_receipt_path = None
         self.refresh()
@@ -724,7 +724,7 @@ class OrdersTab(QWidget):
             f"<tr><td>Status</td><td><b>{state}</b></td></tr>"
             "</table><p>Thank you for choosing Steel Solutions. We appreciate your business.</p>"
             "<p>Bank transfer payments require admin confirmation. "
-            "Cash payments are confirmed by staff.</p></body></html>"
+            "Cash payments are confirmed by an admin.</p></body></html>"
         )
         printer = QPrinter(QPrinter.HighResolution)
         printer.setOutputFormat(QPrinter.PdfFormat)

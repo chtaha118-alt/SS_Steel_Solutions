@@ -4,7 +4,7 @@ create table if not exists profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   full_name text,
   phone text,
-  role text not null default 'customer' check (role in ('admin','staff','customer'))
+  role text not null default 'customer' check (role in ('admin','customer'))
 );
 
 create table if not exists products (
@@ -232,7 +232,7 @@ alter table admin_applications enable row level security;
 
 create or replace function is_staff() returns boolean
 language sql security definer set search_path = public as $$
-  select exists (select 1 from profiles where id = auth.uid() and role in ('admin','staff'));
+  select exists (select 1 from profiles where id = auth.uid() and role = 'admin');
 $$;
 
 -- Everyone logged in can see the catalog; only staff can change it

@@ -1,5 +1,4 @@
 from ui.portal import Feedback
-from ui.extras import CargoTruck
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTabWidget, QFrame, QTreeWidget, QTreeWidgetItem, QScrollArea,
@@ -14,7 +13,6 @@ from ui.invoices_tab import InvoicesTab
 from ui.quotations_tab import QuotationsTab
 from ui.scrap_tab import ScrapTab
 from ui.dashboard import Dashboard
-from ui.planners import TruckPlanner, CuttingOptimizer
 from ui.animations import fade_in
 from ui.admin_accounts import AdminAccountTab, AdminApplicationsTab
 from ui.extra_tabs import InwardTab, LedgerTab, ReportsTab
@@ -75,8 +73,6 @@ class AdminWindow(QMainWindow):
         from_feedback.refresh()
         tabs.addTab(from_feedback, "Feedback")
         tabs.addTab(CalculatorLauncher(), "Weight Calculator")
-        tabs.addTab(CargoTruck(), "Truck Planner")
-        tabs.addTab(CuttingOptimizer(), "Cutting Optimizer")
         inward_page = InwardTab()
         tabs.addTab(inward_page, "INWARD STOCK")
         tabs.addTab(LedgerTab(), "Ledger")
