@@ -19,11 +19,13 @@ Tests: `python -m pytest -q`
 
 Run these in the Supabase SQL Editor.
 
-- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then steps 18 to 20 in order.
-- **Existing project (already up to step17):** run steps 18 to 20 in order.
-- **Existing project (already up to step18):** run steps 19 and 20 in order.
-- **Existing project (already up to step19):** run `database/step20_combined_cart_orders.sql`.
-- **New project:** run `database/schema.sql`, then `step2` to `step20` in number order, then `supabase/feedback.sql`.
+- **Existing project (already up to step16):** run `database/step17_stock_invoice_cutting_fixes.sql`, then steps 18 to 22 in order.
+- **Existing project (already up to step17):** run steps 18 to 22 in order.
+- **Existing project (already up to step18):** run steps 19 to 22 in order.
+- **Existing project (already up to step19):** run steps 20 to 22 in order.
+- **Existing project (already up to step20):** run steps 21 and 22 in order.
+- **Existing project (already up to step21):** run `database/step22_scrap_by_product.sql`.
+- **New project:** run `database/schema.sql`, then `step2` to `step22` in number order, then `supabase/feedback.sql`.
 
 The first admin is set by hand (see the comment at the top of `step3_order_and_admin_accounts.sql`).
 Later admins apply from **Admin Access** in the customer portal and are approved in **Admin Applications**.
