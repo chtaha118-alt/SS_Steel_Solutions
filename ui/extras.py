@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt, QRectF, QUrl, QVariantAnimation
 from PySide6.QtGui import QDesktopServices, QPainter, QColor
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-                               QComboBox, QDoubleSpinBox, QListWidget, QDialog,
+                               QComboBox, QDoubleSpinBox, QListWidget, QDialog, QScrollArea,
                                QFileDialog, QAbstractItemView, QPlainTextEdit,
                                QMessageBox, QTableWidgetItem, QGroupBox)
 from core import quotations
@@ -327,9 +327,18 @@ class CalculatorLauncher(QWidget):
             height = min(520, int(screen.height() * 0.9))
             self.dialog.setMinimumSize(min(380, width), min(400, height))
             self.dialog.resize(width, height)
-            QVBoxLayout(self.dialog).addWidget(CalculatorWidget())
+            area = QScrollArea(widgetResizable=True)
+            area.setWidget(CalculatorWidget())
+            QVBoxLayout(self.dialog).addWidget(area)
         self.dialog.show()
         self.dialog.raise_()
+        self.dialog.activateWindow()
+
+    def hideEvent(self, event):
+        # Leaving the calculator section also closes its popup.
+        if self.dialog and not event.spontaneous():
+            self.dialog.close()
+        super().hideEvent(event)
 
     def showEvent(self, event):
         super().showEvent(event)

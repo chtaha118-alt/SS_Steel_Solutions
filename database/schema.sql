@@ -1,4 +1,4 @@
--- SS STEEL SOLUTIONS: run this whole file once in Supabase > SQL Editor
+-- STEEL SOLUTIONS: run this whole file once in Supabase > SQL Editor
 
 create table if not exists profiles (
   id uuid primary key references auth.users(id) on delete cascade,

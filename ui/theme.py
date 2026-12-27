@@ -1068,3 +1068,56 @@ QCalendarWidget QAbstractItemView:enabled {{
     selection-background-color: #365268;
 }}
 """
+
+# Colour and hover overrides (later rules win)
+PORTAL_STYLESHEET += """
+QFrame#dashboardCard[metricType="sales"] { background: #2E2620; border: 1px solid #F28C28; border-left: 5px solid #F28C28; }
+QFrame#dashboardCard[metricType="sales"] QLabel#dashboardCardValue,
+QFrame#dashboardCard[metricType="sales"] QLabel#dashboardCardUnit,
+QFrame#dashboardCard[metricType="sales"] QLabel#dashboardCardAction { color: #F28C28; }
+QFrame#dashboardCard[metricType="sales"]:hover { border: 2px solid #F28C28; border-left: 5px solid #F28C28; }
+QFrame#dashboardCard[metricType="orders"] { background: #1C2940; border: 1px solid #3B82F6; border-left: 5px solid #3B82F6; }
+QFrame#dashboardCard[metricType="orders"] QLabel#dashboardCardValue,
+QFrame#dashboardCard[metricType="orders"] QLabel#dashboardCardUnit,
+QFrame#dashboardCard[metricType="orders"] QLabel#dashboardCardAction { color: #3B82F6; }
+QFrame#dashboardCard[metricType="orders"]:hover { border: 2px solid #3B82F6; border-left: 5px solid #3B82F6; }
+QFrame#dashboardCard[metricType="payments"] { background: #1B2F28; border: 1px solid #22C55E; border-left: 5px solid #22C55E; }
+QFrame#dashboardCard[metricType="payments"] QLabel#dashboardCardValue,
+QFrame#dashboardCard[metricType="payments"] QLabel#dashboardCardUnit,
+QFrame#dashboardCard[metricType="payments"] QLabel#dashboardCardAction { color: #22C55E; }
+QFrame#dashboardCard[metricType="payments"]:hover { border: 2px solid #22C55E; border-left: 5px solid #22C55E; }
+QFrame#dashboardCard[metricType="stock"] { background: #2F2030; border: 1px solid #EC4899; border-left: 5px solid #EC4899; }
+QFrame#dashboardCard[metricType="stock"] QLabel#dashboardCardValue,
+QFrame#dashboardCard[metricType="stock"] QLabel#dashboardCardUnit,
+QFrame#dashboardCard[metricType="stock"] QLabel#dashboardCardAction { color: #EC4899; }
+QFrame#dashboardCard[metricType="stock"]:hover { border: 2px solid #EC4899; border-left: 5px solid #EC4899; }
+QFrame#dashboardMetric[metricType="billed"] { border: 1px solid #F28C28; border-left: 5px solid #F28C28; }
+QFrame#dashboardMetric[metricType="received"] { border: 1px solid #22C55E; border-left: 5px solid #22C55E; }
+QFrame#dashboardMetric[metricType="difference"] { border: 1px solid #A855F7; border-left: 5px solid #A855F7; }
+QTableWidget, QTableView { background: #121B23; alternate-background-color: #1A2631; border: 1px solid #3A5266; }
+QTableWidget::item, QTableView::item { padding: 8px 12px; border-bottom: 1px solid #263846; }
+QTableWidget::item:hover, QTableView::item:hover { background: #3A2D1F; }
+QTableWidget::item:selected, QTableView::item:selected { background: #7A4A1C; color: #FFFFFF; }
+QHeaderView::section { background: #24445C; color: #FFFFFF; border: 0; border-right: 1px solid #35586F; border-bottom: 3px solid #F28C28; padding: 11px 12px; font-weight: 700; }
+QHeaderView::section:hover, QHeaderView::section:checked { background: #2E5571; color: #FFFFFF; }
+QPushButton#navigationButton:hover, QPushButton#navigationButton:checked:hover,
+QTreeWidget#adminNavigation::item:hover, QTreeWidget#adminNavigation::item:selected:hover {
+    background: #F28C28; color: #0E141A; border-color: #F28C28; }
+"""
+
+# Customer dashboard colours, matching the admin dashboard
+PORTAL_STYLESHEET += """
+QFrame#customerMetricCard[metricTone="steel"] { background: #1C2940; border: 1px solid #3B82F6; border-left: 5px solid #3B82F6; }
+QFrame#customerMetricCard[metricTone="steel"]:hover { background: #1C2940; border: 2px solid #3B82F6; border-left: 5px solid #3B82F6; }
+QLabel#customerMetricValue[metricTone="steel"] { color: #3B82F6; }
+QFrame#customerMetricCard[metricTone="warning"] { background: #1B2F28; border: 1px solid #22C55E; border-left: 5px solid #22C55E; }
+QFrame#customerMetricCard[metricTone="warning"]:hover { background: #1B2F28; border: 2px solid #22C55E; border-left: 5px solid #22C55E; }
+QLabel#customerMetricValue[metricTone="warning"] { color: #22C55E; }
+QFrame#customerMetricCard[metricTone="orange"] { background: #2E2620; border: 1px solid #F28C28; border-left: 5px solid #F28C28; }
+QFrame#customerMetricCard[metricTone="orange"]:hover { background: #2E2620; border: 2px solid #F28C28; border-left: 5px solid #F28C28; }
+QLabel#customerMetricValue[metricTone="orange"] { color: #F28C28; }
+QFrame#customerStatusTile[statusTone="warning"] { background: #2F2A1C; border: 1px solid #E5B34C; border-left: 5px solid #E5B34C; }
+QFrame#customerStatusTile[statusTone="success"] { background: #1B2F28; border: 1px solid #22C55E; border-left: 5px solid #22C55E; }
+QFrame#customerStatusTile[statusTone="steel"] { background: #1C2940; border: 1px solid #3B82F6; border-left: 5px solid #3B82F6; }
+QFrame#customerStatusTile[statusTone="danger"] { background: #2F2030; border: 1px solid #EC4899; border-left: 5px solid #EC4899; }
+"""

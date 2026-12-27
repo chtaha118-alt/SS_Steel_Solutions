@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QToolTip, QStyle,
 )
 from PySide6.QtCharts import (
-    QChart, QChartView, QBarSet, QBarSeries, QLineSeries,
+    QChart, QChartView, QBarSet, QStackedBarSeries, QLineSeries,
     QCategoryAxis,
 )
 
@@ -13,6 +13,11 @@ from core.dashboard import get_admin_dashboard_metrics, get_sales_vs_received
 from ui.animations import animate
 from ui.theme import COLORS, SPACING, set_button_variant
 from ui.app_header import navigation_icon, tinted_standard_icon
+
+
+CHART_COLOURS = (
+    "#F28C28", "#3B82F6", "#22C55E", "#A855F7", "#EC4899", "#14B8A6", "#EAB308",
+)
 
 
 class _DashboardWorker(QThread):
@@ -201,7 +206,7 @@ class Dashboard(QWidget):
         chart_heading.setSpacing(SPACING["xs"])
         chart_title = QLabel("Sales vs money received")
         chart_title.setObjectName("dashboardPanelTitle")
-        chart_subtitle = QLabel("Daily invoiced sales compared with confirmed payments.")
+        chart_subtitle = QLabel("Coloured bars: daily billed sales. White line: money received.")
         chart_subtitle.setObjectName("dashboardPanelSubtitle")
         chart_heading.addWidget(chart_title)
         chart_heading.addWidget(chart_subtitle)
@@ -247,7 +252,7 @@ class Dashboard(QWidget):
         self.chart.setBackgroundVisible(False)
         self.chart.setMargins(QMargins(8, 4, 8, 4))
         self.chart.setAnimationOptions(QChart.SeriesAnimations)
-        self.chart.legend().setVisible(True)
+        self.chart.legend().setVisible(False)
         self.chart.legend().setLabelColor(QColor(COLORS["text"]))
         self.chart.legend().setAlignment(Qt.AlignBottom)
 
@@ -448,26 +453,29 @@ class Dashboard(QWidget):
         for axis in list(self.chart.axes()):
             self.chart.removeAxis(axis)
 
-        billed_set = QBarSet("Billed")
-        billed_set.setColor(QColor(COLORS["orange"]))
-        billed_set.setBorderColor(QColor(COLORS["orange_hover"]))
-        billed_set.append(billed)
-        billed_set.hovered.connect(
-            lambda status, index: self.show_bar_hover(
-                status, index, labels, billed, "Billed"
+        bar_series = QStackedBarSeries()
+        for offset, colour in enumerate(CHART_COLOURS):
+            day_set = QBarSet("Billed")
+            day_set.setColor(QColor(colour))
+            day_set.setBorderColor(QColor(colour))
+            day_set.append([
+                value if index % len(CHART_COLOURS) == offset else 0.0
+                for index, value in enumerate(billed)
+            ])
+            day_set.hovered.connect(
+                lambda status, index: self.show_bar_hover(
+                    status, index, labels, billed, "Billed"
+                )
             )
-        )
-
-        bar_series = QBarSeries()
-        bar_series.append(billed_set)
+            bar_series.append(day_set)
         bar_series.setBarWidth(0.65)
         self.chart.addSeries(bar_series)
 
         received_series = QLineSeries()
         received_series.setName("Received")
-        received_series.setColor(QColor(COLORS["steel_blue"]))
+        received_series.setColor(QColor("#F8FAFC"))
         pen = received_series.pen()
-        pen.setWidth(2)
+        pen.setWidth(3)
         received_series.setPen(pen)
         received_series.setPointsVisible(True)
         for index, amount in enumerate(received):
@@ -492,9 +500,10 @@ class Dashboard(QWidget):
             })
         else:
             label_indices = range(len(labels))
+        x_axis.setStartValue(-0.5)
         for index in label_indices:
             x_axis.append(labels[index], index)
-        x_axis.setRange(0, max(len(labels) - 1, 1))
+        x_axis.setRange(-0.5, len(labels) - 0.5)
         self.chart.addAxis(x_axis, Qt.AlignBottom)
         bar_series.attachAxis(x_axis)
         received_series.attachAxis(x_axis)
@@ -516,7 +525,7 @@ class Dashboard(QWidget):
         bar_series.attachAxis(y_axis)
         received_series.attachAxis(y_axis)
 
-        self.chart.legend().setVisible(True)
+        self.chart.legend().setVisible(False)
         self.chart.legend().setLabelColor(QColor(COLORS["text"]))
 
     @staticmethod

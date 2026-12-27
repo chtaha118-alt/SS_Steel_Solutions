@@ -1,4 +1,4 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QApplication, QAbstractItemView, QHeaderView, QMenu, QTableWidget,
 )
@@ -28,6 +28,45 @@ class ResizableTableWidget(QTableWidget):
         self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self.show_resize_menu)
+
+        vertical.setDefaultSectionSize(44)
+        self.setWordWrap(True)
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self.fit_to_view)
+        model = self.model()
+        for signal in (model.rowsInserted, model.columnsInserted,
+                       model.dataChanged, model.modelReset):
+            signal.connect(self._schedule_fit)
+
+    def _schedule_fit(self, *_):
+        self._fit_timer.start(0)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self._schedule_fit()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._schedule_fit()
+
+    def fit_to_view(self):
+        """Show full content, then share any spare width between columns."""
+        header = self.horizontalHeader()
+        columns = [c for c in range(self.columnCount()) if not self.isColumnHidden(c)]
+        if not columns:
+            return
+        widths = [
+            min(360, max(80, self.sizeHintForColumn(c), header.sectionSizeHint(c)) + 16)
+            for c in columns
+        ]
+        spare = max(0, self.viewport().width() - sum(widths))
+        share, remainder = divmod(spare, len(columns))
+        for position, (column, width) in enumerate(zip(columns, widths)):
+            extra = share + (1 if position < remainder else 0)
+            self.setColumnWidth(column, width + extra)
+        for row in range(min(self.rowCount(), 500)):
+            self.setRowHeight(row, max(44, self.sizeHintForRow(row)))
 
     def setItem(self, row, column, item):
         if item is not None and not item.toolTip():

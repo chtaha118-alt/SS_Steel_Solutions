@@ -865,7 +865,7 @@ class Feedback(QWidget):
         title.setObjectName("dashboardPanelTitle")
         description = QLabel(
             "Review customer messages and respond." if admin
-            else "Send a complaint or suggestion to the SS Steel Solutions team."
+            else "Send a complaint or suggestion to the STEEL SOLUTIONS team."
         )
         description.setObjectName("mutedText")
         lay.addWidget(title)

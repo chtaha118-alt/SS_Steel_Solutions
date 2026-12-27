@@ -1,4 +1,4 @@
-# SS Steel Solutions
+# STEEL SOLUTIONS
 
 Desktop app (Python, PySide6) with a Supabase backend. See `PROJECT_GUIDE.docx` for an overview.
 

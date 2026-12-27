@@ -17,7 +17,7 @@ class WelcomeScreen(QWidget):
     def __init__(self, role):
         super().__init__(None, Qt.Window)
         self.setObjectName("welcomeScreen")
-        self.setWindowTitle("SS Steel Solutions")
+        self.setWindowTitle("STEEL SOLUTIONS")
         self.setStyleSheet(PORTAL_STYLESHEET)
         self.background = QPixmap(str(BACKGROUND))
 
@@ -37,7 +37,7 @@ class WelcomeScreen(QWidget):
         )
         panel_layout.setSpacing(SPACING["md"])
 
-        brand = QLabel("SS STEEL SOLUTIONS")
+        brand = QLabel("STEEL SOLUTIONS")
         brand.setObjectName("welcomeBrand")
         brand.setAlignment(Qt.AlignCenter)
         tagline = QLabel("Build Stronger. Trade Smarter.")
@@ -52,7 +52,7 @@ class WelcomeScreen(QWidget):
         heading.setObjectName("welcomeHeading")
         heading.setAlignment(Qt.AlignCenter)
         description = QLabel(
-            "Your SS Steel Solutions portal is ready."
+            "Your STEEL SOLUTIONS portal is ready."
         )
         description.setObjectName("welcomeDescription")
         description.setAlignment(Qt.AlignCenter)

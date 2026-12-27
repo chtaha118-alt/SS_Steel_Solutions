@@ -5,6 +5,8 @@ def animate(owner, end, update, ms=900):
     a = QVariantAnimation(owner, startValue=0.0, endValue=float(end), duration=ms)
     a.setEasingCurve(QEasingCurve.OutCubic)
     a.valueChanged.connect(update)
+    a.finished.connect(lambda: update(float(end)))
+    update(0.0)
     a.start(QVariantAnimation.DeleteWhenStopped)
 
 def fade_in(w):

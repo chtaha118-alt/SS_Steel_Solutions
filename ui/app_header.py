@@ -51,7 +51,7 @@ def navigation_icon(style, label):
 
 def _avatar_icon(name):
     words = [word for word in name.strip().split() if word]
-    initials = "".join(word[0] for word in words[:2]).upper() or "SS"
+    initials = "".join(word[0] for word in words[:2]).upper() or "ST"
     pixmap = QPixmap(28, 28)
     pixmap.fill(Qt.transparent)
     painter = QPainter(pixmap)
@@ -79,7 +79,7 @@ class AppHeader(QFrame):
         )
         layout.setSpacing(SPACING["md"])
 
-        mark = QLabel("SS")
+        mark = QLabel("ST")
         mark.setObjectName("brandMark")
         mark.setAlignment(Qt.AlignCenter)
         mark.setFixedSize(40, 40)

@@ -429,7 +429,7 @@ class LoginWindow(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("SS Steel Solutions - Sign in")
+        self.setWindowTitle("STEEL SOLUTIONS - Sign in")
         self.setObjectName("LoginWindow")
         screen = QApplication.primaryScreen().availableGeometry()
         width = min(1180, int(screen.width() * 0.92))
@@ -443,13 +443,13 @@ class LoginWindow(QWidget):
         brand_layout.setContentsMargins(SPACING["xl"], SPACING["xl"], SPACING["xl"], SPACING["xl"])
         brand_layout.setSpacing(SPACING["md"])
 
-        mark = QLabel("SS")
+        mark = QLabel("ST")
         mark.setObjectName("brandMark")
         mark.setAlignment(Qt.AlignCenter)
         mark.setFixedSize(52, 44)
         eyebrow = QLabel("INDUSTRIAL OPERATIONS")
         eyebrow.setObjectName("brandEyebrow")
-        brand_heading = QLabel("SS STEEL\nSOLUTIONS")
+        brand_heading = QLabel("STEEL\nSOLUTIONS")
         brand_heading.setObjectName("brandTitle")
         brand_heading.setWordWrap(True)
         brand_tagline = QLabel("Build Stronger.\nTrade Smarter.")
@@ -542,7 +542,7 @@ class LoginWindow(QWidget):
         separator.setObjectName("loginDivider")
         separator.setFrameShape(QFrame.HLine)
         form_layout.addWidget(separator)
-        account_prompt = QLabel("New to SS Steel Solutions?")
+        account_prompt = QLabel("New to STEEL SOLUTIONS?")
         account_prompt.setObjectName("mutedText")
         self.signup_btn = QPushButton("Create customer account")
         self.signup_btn.setObjectName("loginSignupButton")
