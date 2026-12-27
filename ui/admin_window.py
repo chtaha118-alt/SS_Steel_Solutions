@@ -25,7 +25,7 @@ class AdminWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("STEEL SOLUTIONS - Admin Panel")
         self.resize(1200, 780)
-        self.setMinimumSize(1000, 650)
+        self.setMinimumSize(900, 560)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
         header = AppHeader(
@@ -60,6 +60,7 @@ class AdminWindow(QMainWindow):
         menu = QTreeWidget()
         menu.setFixedWidth(SHELL_SIDEBAR_WIDTH)
         menu.setObjectName("adminNavigation")
+        menu.setCursor(Qt.PointingHandCursor)
         menu.setHeaderHidden(True)
         menu.setIndentation(18)
         menu.setIconSize(QSize(18, 18))
@@ -118,6 +119,9 @@ class AdminWindow(QMainWindow):
             if index is not None:
                 tabs.setCurrentIndex(index)
                 header.set_context(tabs.tabText(index))
+                page = tabs.widget(index)
+                if isinstance(page, CalculatorLauncher):
+                    page.open()
 
         menu.itemClicked.connect(navigate_to)
         menu.setCurrentItem(menu.topLevelItem(0))

@@ -1,8 +1,8 @@
-"""A different short tone for different buttons."""
-import math, struct, tempfile, wave
+"""A short tone on every mouse click, with different tones for some buttons."""
+import math, re, struct, tempfile, wave
 from pathlib import Path
-from PySide6.QtCore import QObject, QEvent
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtCore import QObject, QEvent, Qt
+from PySide6.QtWidgets import QAbstractButton, QApplication
 
 TONES = {"click": (500,), "ok": (523, 784), "approve": (523, 659, 784),
          "receipt": (880, 660), "warn": (300, 220), "notify": (784, 1047)}
@@ -28,16 +28,25 @@ def play(name):
     winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_ASYNC)
 
 
+def tone_for(widget):
+    """Tone name for a click on `widget` (None or a non-button gives "click")."""
+    while widget is not None and not isinstance(widget, QAbstractButton):
+        widget = widget.parentWidget()
+    text = widget.text().lower().replace("&", "") if widget else ""
+    for words, name in ((("approve",), "approve"), (("receipt", "payment", "invoice"), "receipt"),
+                        (("ok", "save", "place"), "ok"),
+                        (("delete", "reject", "cancel", "remove", "logout", "log out"), "warn")):
+        if any(re.search(rf"\b{w}", text) for w in words):
+            return name
+    return "click"
+
+
 class ClickSounds(QObject):
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.MouseButtonRelease and isinstance(obj, QPushButton):
-            text = obj.text().lower()
-            for words, name in ((("approve",), "approve"), (("receipt", "payment", "invoice"), "receipt"),
-                                (("ok", "save", "place"), "ok"),
-                                (("delete", "reject", "cancel", "remove", "logout"), "warn")):
-                if any(w in text for w in words):
-                    break
-            else:
-                name = "click"
-            play(name)
+        # Each physical click reaches exactly one top-level window (including
+        # dialogs, menus and drop-down lists), so it sounds once, anywhere.
+        if (obj.isWindowType()
+                and event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick)
+                and event.button() in (Qt.LeftButton, Qt.RightButton)):
+            play(tone_for(QApplication.widgetAt(event.globalPosition().toPoint())))
         return False

@@ -5,8 +5,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Signal, Qt, QSize
 from ui.products_tab import ProductsTab
-from ui.extras import MaterialQueryTab
-from ui.calculator_widget import CalculatorWidget
+from ui.extras import MaterialQueryTab, CalculatorLauncher
 from ui.orders_tab import OrdersTab
 from ui.customer_account import CustomerAccountTab
 from ui.customer_profile import CustomerProfileTab
@@ -16,13 +15,21 @@ from ui.animations import fade_in
 from ui.app_header import AppHeader, navigation_icon
 
 
+def _clear_background(area):
+    # Scoped by name so the rule does not cascade to buttons inside the area.
+    area.viewport().setObjectName("clearViewport")
+    area.viewport().setStyleSheet(
+        "QWidget#clearViewport { background: transparent; }"
+    )
+
+
 def scrollable(page):
     area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
     area.setWidget(page)
     area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-    area.viewport().setStyleSheet("background:transparent")
+    _clear_background(area)
     page.setAutoFillBackground(False)
-    page.setMinimumWidth(max(page.minimumWidth(), 680))
+    page.setMinimumWidth(max(page.minimumWidth(), 560))
     page.setMinimumHeight(page.sizeHint().height())
 
     for field in page.findChildren(QLineEdit):
@@ -42,7 +49,7 @@ class CustomerWindow(QMainWindow):
 
         self.setWindowTitle("STEEL SOLUTIONS - Customer Portal")
         self.resize(1200, 780)
-        self.setMinimumSize(1000, 650)
+        self.setMinimumSize(900, 560)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
         header = AppHeader(
@@ -67,7 +74,7 @@ class CustomerWindow(QMainWindow):
         dashboard_page = Dashboard(user["id"], customer_name)
         catalog_page = ProductsTab(can_edit=False)
         orders_page = OrdersTab(user_id=user["id"])
-        calculator_page = CalculatorWidget()
+        calculator_page = CalculatorLauncher()
         cart_page = Cart()
         self.cart_page = cart_page
 
@@ -124,6 +131,7 @@ class CustomerWindow(QMainWindow):
             button = QPushButton(name.replace("&", "&&"))
             button.setObjectName("navigationButton")
             button.setCheckable(True)
+            button.setCursor(Qt.PointingHandCursor)
             button.setMinimumHeight(43)
             button.setIcon(navigation_icon(self.style(), name))
             button.setIconSize(QSize(18, 18))
@@ -171,7 +179,7 @@ class CustomerWindow(QMainWindow):
 
         content_widget = QWidget()
         content_widget.setLayout(content)
-        content_widget.setMinimumWidth(700)
+        content_widget.setMinimumWidth(600)
 
         sidebar_line = QFrame()
         sidebar_line.setObjectName("sidebarDivider")
@@ -187,9 +195,7 @@ class CustomerWindow(QMainWindow):
 
         menu.setWidget(sidebar)
         menu.setFixedWidth(SHELL_SIDEBAR_WIDTH)
-        menu.viewport().setStyleSheet(
-            "background: transparent;"
-        )
+        _clear_background(menu)
 
         body.addWidget(menu)
         body.addWidget(sidebar_line)
@@ -229,6 +235,9 @@ class CustomerWindow(QMainWindow):
 
         if isinstance(page, CustomerProfileTab):
             page.load_profile()
+
+        if isinstance(page, CalculatorLauncher):
+            page.open()
 
         self.page_title.setText(title)
         self.page_description.setText(description)
