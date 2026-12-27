@@ -31,7 +31,7 @@ class AdminWindow(QMainWindow):
         title.setObjectName("brandTitle")
         subtitle = QLabel("OPERATIONS CONTROL  /  STEEL MANAGEMENT")
         subtitle.setObjectName("mutedText")
-        who = QLabel(f"{user['full_name']}  ({user['role']})")
+        who = QLabel("Admin")
         who.setObjectName("mutedText")
         out = QPushButton("Logout")
         out.clicked.connect(self.logout_requested.emit)
@@ -56,7 +56,7 @@ class AdminWindow(QMainWindow):
 
         tabs = QTabWidget()
         tabs.setMinimumWidth(760)
-        dashboard = Dashboard(user)
+        dashboard = Dashboard({**user, "full_name": "Admin"})
         tabs.addTab(dashboard, "Dashboard")
         stock_page = ProductsTab(can_edit=True)
         orders_page = OrdersTab(admin=True, can_delete=user["role"] == "admin")
