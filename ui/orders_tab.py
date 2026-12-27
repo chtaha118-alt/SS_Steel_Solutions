@@ -252,10 +252,7 @@ class OrdersTab(QWidget):
 
     def update_stock_note(self):
         item = self.product.currentData()
-        if item:
-            self.stock_note.setText(f"Available: {item['stock_kg']} kg")
-        else:
-            self.stock_note.setText("No products")
+        self.stock_note.setText("" if item else "No products")
 
     def refresh(self):
         try:
