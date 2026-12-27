@@ -4,7 +4,6 @@ from PySide6.QtWidgets import (
     QStackedWidget, QButtonGroup, QFrame, QScrollArea, QLineEdit
 )
 from PySide6.QtCore import Signal, Qt
-
 from ui.products_tab import ProductsTab
 from ui.extras import CalculatorLauncher, MaterialQueryTab
 from ui.orders_tab import OrdersTab

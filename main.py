@@ -1,20 +1,15 @@
-
 import sys
 from PySide6.QtWidgets import QApplication
-
 from core import auth
 from ui.login import LoginWindow
 from ui.admin_window import AdminWindow
 from ui.welcome import WelcomeScreen
 from ui.customer_window import CustomerWindow
 from ui.sounds import ClickSounds
-
-
 class AppController:
     def __init__(self):
         self.main = None
         self.welcome = None
-
         self.login = LoginWindow()
         self.login.logged_in.connect(self.open_main)
 
@@ -78,5 +73,4 @@ if __name__ == "__main__":
 
     controller = AppController()
     controller.start()
-
     sys.exit(app.exec())

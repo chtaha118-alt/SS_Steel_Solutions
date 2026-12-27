@@ -32,7 +32,7 @@ class CustomerProfileDetails(QWidget):
         form.addRow("Email", self.email)
         form.addRow("Full name", self.name)
         form.addRow("Phone", self.phone)
-        form.addRow("Address", self.address)
+        form.addRow("Address *" if editable else "Address", self.address)
 
         layout = QVBoxLayout(self)
         layout.addWidget(group)
@@ -102,6 +102,12 @@ class CustomerProfileTab(QWidget):
             QMessageBox.warning(self, "Customer profile", "Enter your full name.")
             return
         address = self.details.address.toPlainText().strip()
+        if not address:
+            QMessageBox.warning(
+                self, "Customer profile", "Enter your delivery address."
+            )
+            self.details.address.setFocus()
+            return
         phone = self.details.phone.text().strip()
         try:
             orders.save_customer_profile(full_name, address, phone)
