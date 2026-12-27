@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QFormLayout, QLabel, QLineEdit, QPushButton,
-                               QDialog, QMessageBox, QApplication, QFrame)
+                               QDialog, QMessageBox, QApplication, QFrame, QSizePolicy)
 from PySide6.QtCore import Signal, Qt
 from core import auth
 from ui.theme import PORTAL_STYLESHEET
@@ -203,13 +203,18 @@ class LoginWindow(QWidget):
         self.resize(width, height)
         self.setStyleSheet(PORTAL_STYLESHEET)
 
-        title = QLabel("STEEL SOLUTIONS")
-        title.setObjectName("brandTitle")
+        title = QLabel('STEEL <span style="color: #ff7a29;">SOLUTIONS</span>')
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("padding: 10px;")
-        sub = QLabel("STEEL OPERATIONS  /  SECURE ACCESS")
-        sub.setObjectName("mutedText")
+        title.setStyleSheet(
+            "font-family: 'Bahnschrift', 'Segoe UI'; font-size: 34px;"
+            "font-weight: bold; color: #ffffff; padding: 0px;"
+        )
+        sub = QLabel("A secure access to your operations")
         sub.setAlignment(Qt.AlignCenter)
+        sub.setStyleSheet(
+            "font-family: 'Segoe UI'; font-size: 14px; font-style: italic;"
+            "color: #a9b0b8; padding: 0px;"
+        )
 
         self.email = QLineEdit()
         self.email.setPlaceholderText("Email")
@@ -231,8 +236,12 @@ class LoginWindow(QWidget):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(28, 30, 28, 30)
         lay.setSpacing(14)
-        lay.addWidget(title)
-        lay.addWidget(sub)
+        header = QVBoxLayout()
+        header.setSpacing(2)  # gap between heading and tagline
+        for label in (title, sub):
+            label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            header.addWidget(label)
+        lay.addLayout(header)
         accent = QFrame()
         accent.setObjectName("accentLine")
         lay.addWidget(accent)
