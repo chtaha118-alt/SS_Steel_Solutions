@@ -1,7 +1,7 @@
 from ui.portal import Feedback
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QTabWidget, QFrame, QTreeWidget, QTreeWidgetItem, QScrollArea,
+    QTabWidget, QFrame, QTreeWidget, QTreeWidgetItem, QScrollArea, QLabel,
 )
 from PySide6.QtCore import Qt, Signal, QSize
 from ui.products_tab import ProductsTab
@@ -32,6 +32,9 @@ class AdminWindow(QMainWindow):
             "Admin",
             user.get("full_name") or user.get("email") or "Admin",
         )
+        for label in header.findChildren(QLabel):
+            if label.text() == "ST":
+                label.hide()
         header.logout_requested.connect(self.logout_requested.emit)
 
         tabs = QTabWidget()

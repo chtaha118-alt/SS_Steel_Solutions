@@ -1,4 +1,3 @@
-
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QStackedWidget, QButtonGroup, QFrame, QScrollArea, QLineEdit
@@ -57,6 +56,9 @@ class CustomerWindow(QMainWindow):
             user.get("full_name") or user.get("email") or "Customer",
         )
         self.header = header
+        for label in header.findChildren(QLabel):
+            if label.text() == "ST":
+                label.hide()
         header.logout_requested.connect(self.logout_requested.emit)
 
         self.page_title = QLabel()
