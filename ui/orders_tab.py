@@ -450,7 +450,7 @@ class OrdersTab(QWidget):
             return
         QMessageBox.information(
             self, "Order placed",
-            "Your order is pending admin approval. Stock is deducted only when approved.",
+            "Your order is pending admin approval.",
         )
         self.refresh()
 
