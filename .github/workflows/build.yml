@@ -1,0 +1,20 @@
+name: Build EXE
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt pyinstaller
+      - shell: bash
+        run: |
+          echo "SUPABASE_URL=https://ncnlohtckbvjkqbsubbq.supabase.co" > .env
+          echo "SUPABASE_KEY=sb_publishable_Yv-aNVcU2EE6IzMqPr25-w_hLHQhdYN" >> .env
+      - run: pyinstaller --onefile --windowed --name SS_Steel_Solutions --add-data "assets;assets" --add-data ".env;." --exclude-module numpy --exclude-module pandas --exclude-module pytest main.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SS_Steel_Solutions
+          path: dist/SS_Steel_Solutions.exe
