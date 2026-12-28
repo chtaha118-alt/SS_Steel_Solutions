@@ -1,6 +1,6 @@
 """Product / stock table. Admin gets an 'Add product' form, customers see read-only."""
 import re
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidgetItem,
                                QPushButton, QGroupBox, QFormLayout, QLineEdit,
                                QComboBox, QDoubleSpinBox, QSpinBox, QMessageBox, QAbstractItemView,
                                QLabel,

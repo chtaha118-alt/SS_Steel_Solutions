@@ -4,7 +4,7 @@ from PySide6.QtCore import Signal, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QVBoxLayout,
     QWidget,
 )
 
@@ -84,7 +84,8 @@ class SignupDialog(QDialog):
         self.setObjectName("authDialog")
         self.setWindowTitle("Create customer account")
         self.setMinimumWidth(500)
-        self.resize(560, 680)
+        screen = QApplication.primaryScreen().availableGeometry()
+        self.resize(560, min(680, int(screen.height() * 0.9)))
         self.current_step = 1
 
         title = QLabel("Create your account")
@@ -167,7 +168,15 @@ class SignupDialog(QDialog):
         actions.addStretch()
         actions.addWidget(self.signup_button)
 
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(SPACING["lg"], SPACING["lg"], SPACING["lg"], SPACING["lg"])
         layout.setSpacing(SPACING["md"])
         layout.addWidget(title)

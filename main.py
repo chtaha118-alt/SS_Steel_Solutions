@@ -13,6 +13,14 @@ class AppController:
         self.login = LoginWindow()
         self.login.logged_in.connect(self.open_main)
 
+    @staticmethod
+    def show_like(window, maximized):
+        """Open the next window in the same maximized state as the previous one."""
+        if maximized:
+            window.showMaximized()
+        else:
+            window.showNormal()
+
     def start(self):
         self.login.show()
 
@@ -25,6 +33,7 @@ class AppController:
             self.login.show()
             return
 
+        maximized = self.login.isMaximized()
         self.login.hide()
 
         role = user["role"].lower()
@@ -35,7 +44,7 @@ class AppController:
             display_role = "Customer"
 
         self.welcome = WelcomeScreen(display_role)
-        self.welcome.show()
+        self.show_like(self.welcome, maximized)
 
         self.welcome.accepted.connect(
             lambda: self.open_portal(user)
@@ -48,7 +57,10 @@ class AppController:
             self.main = CustomerWindow(user)
 
         self.main.logout_requested.connect(self.on_logout)
-        self.main.show()
+        self.show_like(
+            self.main,
+            bool(self.welcome and self.welcome.isMaximized()),
+        )
 
         if self.welcome:
             self.welcome.close()
@@ -57,7 +69,10 @@ class AppController:
     def on_logout(self):
         auth.logout()
 
-        self.login.show()
+        self.show_like(
+            self.login,
+            bool(self.main and self.main.isMaximized()),
+        )
 
         if self.main:
             self.main.close()

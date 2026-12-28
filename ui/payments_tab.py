@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QFormLayout, QHBoxLayout,
-                               QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget,
+                               QLabel, QLineEdit, QMessageBox, QPushButton, 
                                QTableWidgetItem, QVBoxLayout, QWidget, QGroupBox)
 
 from core import payments
