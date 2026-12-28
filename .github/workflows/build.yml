@@ -1,20 +1,35 @@
 name: Build EXE
-on: [push, workflow_dispatch]
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
       - run: pip install -r requirements.txt pyinstaller
-      - shell: bash
+
+      - name: Create .env
+        shell: pwsh
+        env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_KEY }}
         run: |
-          echo "SUPABASE_URL=https://ncnlohtckbvjkqbsubbq.supabase.co" > .env
-          echo "SUPABASE_KEY=sb_publishable_Yv-aNVcU2EE6IzMqPr25-w_hLHQhdYN" >> .env
-      - run: pyinstaller --onefile --windowed --name SS_Steel_Solutions --add-data "assets;assets" --add-data ".env;." --exclude-module numpy --exclude-module pandas --exclude-module pytest main.py
-      - uses: actions/upload-artifact@v6
-        with:
-          name: SS_Steel_Solutions
-          path: dist/SS_Steel_Solutions.exe
+          if (-not $env:URL -or -not $env:KEY) { throw "Secrets SUPABASE_URL / SUPABASE_KEY missing" }
+          "SUPABASE_URL=$env:URL`nSUPABASE_KEY=$env:KEY" | Out-File .env -Encoding utf8
+
+      - name: Build exe
+        run: pyinstaller --onefile --windowed --name SteelSolutions --add-data "assets;assets" --add-data ".env;." main.py
+
+      - name: Publish to Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.0.${{ github.run_number }}" dist/SteelSolutions.exe --title "SteelSolutions" --notes "Windows app"
