@@ -1,5 +1,6 @@
 """Login, signup and logout using Supabase Auth."""
 import httpx
+from supabase_auth.errors import AuthRetryableError
 from core.supabase_client import SUPABASE_KEY, SUPABASE_URL, supabase
 
 
@@ -15,6 +16,10 @@ def login(email, password, expected_role=None):
         raise AuthError("Unsupported login type.")
     try:
         res = supabase.auth.sign_in_with_password({"email": email, "password": password})
+    except (httpx.HTTPError, AuthRetryableError) as e:
+        raise AuthError(
+            "Could not reach the server. Check your internet connection and try again."
+        ) from e
     except Exception as e:
         raise AuthError("Wrong email or password.") from e
 

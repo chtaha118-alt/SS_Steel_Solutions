@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidget, QTableWidgetItem,
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTableWidgetItem,
                                QPushButton, QMessageBox, QAbstractItemView,
                                QComboBox, QDoubleSpinBox, QLabel, QLineEdit, QFileDialog,
                                QCheckBox, QDialog, QDialogButtonBox, QGroupBox, QFormLayout,

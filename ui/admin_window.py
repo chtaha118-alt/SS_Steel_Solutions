@@ -105,6 +105,12 @@ class AdminWindow(QMainWindow):
 
         order_titles = {key: title for key, title, _ in ORDER_FILTERS}
 
+        def refresh_page(page):
+            if page in (stock_page, payments_page, from_feedback):
+                page.refresh()
+            elif page is invoices_page:
+                page.refresh_list()
+
         def navigate_to(item, _column=0):
             order_filter = item.data(0, Qt.UserRole + 2)
             if order_filter:
@@ -116,6 +122,7 @@ class AdminWindow(QMainWindow):
             if status:
                 tabs.setCurrentIndex(invoice_tab_index)
                 invoice_page.set_status(status)
+                invoice_page.refresh_list()
                 header.set_context(f"Invoices / {status}")
                 return
             index = item.data(0, Qt.UserRole)
@@ -123,6 +130,7 @@ class AdminWindow(QMainWindow):
                 tabs.setCurrentIndex(index)
                 header.set_context(tabs.tabText(index))
                 page = tabs.widget(index)
+                refresh_page(page)
                 if isinstance(page, CalculatorLauncher):
                     page.open()
 
