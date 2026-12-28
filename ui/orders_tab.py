@@ -15,6 +15,7 @@ from ui.theme import SPACING, set_button_variant
 from ui.table_helpers import format_timestamp, numeric_item, status_item
 
 from ui.steel_art import tooltip
+from ui.notify import show_success
 
 
 def payment_stage_for_order(status):
@@ -445,7 +446,7 @@ class OrdersTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Could not place order", str(e))
             return
-        QMessageBox.information(
+        show_success(
             self, "Order placed",
             "Your order is pending admin approval.",
         )
