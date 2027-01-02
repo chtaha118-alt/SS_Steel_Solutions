@@ -16,6 +16,7 @@ from ui.dashboard import Dashboard
 from ui.animations import fade_in
 from ui.extra_tabs import InwardTab, LedgerTab, ReportsTab
 from ui.app_header import AppHeader, navigation_icon
+from ui.registered_users_tab import RegisteredUsersTab
 
 
 class AdminWindow(QMainWindow):
@@ -41,6 +42,8 @@ class AdminWindow(QMainWindow):
         tabs.setMinimumWidth(600)
         dashboard = Dashboard(user)
         tabs.addTab(dashboard, "Dashboard")
+        registered_users_page = RegisteredUsersTab()
+        tabs.addTab(registered_users_page, "Registered Users")
         stock_page = ProductsTab(can_edit=True)
         orders_page = OrdersTab(admin=True, can_delete=user["role"] == "admin")
         payments_page = PaymentsTab(user)

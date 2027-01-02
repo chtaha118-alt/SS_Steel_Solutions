@@ -25,6 +25,18 @@ def login(email, password, expected_role=None):
 
     user = res.user
     try:
+        blocked = (
+            supabase.rpc("is_email_blacklisted", {"p_email": email})
+            .execute()
+            .data
+        )
+    except Exception as e:
+        supabase.auth.sign_out()
+        raise AuthError(f"Could not verify account eligibility: {e}") from e
+    if blocked is True:
+        supabase.auth.sign_out()
+        raise AuthError("This email address is not allowed to sign in.")
+    try:
         profiles = supabase.table("profiles")
         rows = profiles.select("*").eq("id", user.id).execute().data
         if not rows:
@@ -90,6 +102,16 @@ def signup_customer(email, password, full_name, phone=""):
         raise AuthError("Name, email, and phone are required.")
     if len(password or "") < 6:
         raise AuthError("Password must be at least 6 characters.")
+    try:
+        blocked = (
+            supabase.rpc("is_email_blacklisted", {"p_email": email})
+            .execute()
+            .data
+        )
+    except Exception as e:
+        raise AuthError(f"Could not verify account eligibility: {e}") from e
+    if blocked is True:
+        raise AuthError("This email address is not allowed to register.")
     try:
         res = supabase.auth.sign_up({
             "email": email,
